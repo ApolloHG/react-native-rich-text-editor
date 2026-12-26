@@ -415,12 +415,11 @@ jobs:
           disable-animations: true
           script: npm run test:android:api24
 
-  ios:
+  ios-native:
     runs-on: macos-runner
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-    # Allow for cold Rust builds before the bounded host and test steps.
-    timeout-minutes: 40
+    timeout-minutes: 18
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -433,10 +432,6 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            example/package-lock.json
 
       - name: Lint Swift sources
         run: npm run lint:ios
@@ -465,16 +460,50 @@ jobs:
         with:
           xcode: ${{ steps.ios-toolchain.outputs.xcode }}
 
+      - name: Upload iOS native outputs
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-ios-native
+          path: ios/EditorCore.xcframework
+          if-no-files-found: error
+          retention-days: 2
+
+  ios:
+    needs: ios-native
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Identify native toolchain
+        id: ios-toolchain
+        run: bash scripts/identify-ios-toolchain.sh
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            example/package-lock.json
+
+      - name: Download iOS native outputs
+        uses: actions/download-artifact@v8
+        with:
+          name: ci-ios-native
+          path: ios/EditorCore.xcframework
+
       - name: Prepare iOS test host
         id: ios-test-host
-        timeout-minutes: 10
+        timeout-minutes: 15
         uses: ./.github/actions/ios-test-host
         with:
           xcode: ${{ steps.ios-toolchain.outputs.xcode }}
 
       - name: Run iOS unit tests
         id: ios-tests
-        timeout-minutes: 18
         run: npm run test:ios -- -resultBundlePath test-results/ios/NativeEditorTests.xcresult
         env:
           IOS_DESTINATION: ${{ steps.ios-test-host.outputs.destination }}

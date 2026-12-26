@@ -409,9 +409,8 @@ jobs:
 
     security-ios:
         needs: build-package
-        runs-on: macos-runner
-        env: *xcode-27-toolchain
-        timeout-minutes: 32
+        runs-on: macos-26
+        timeout-minutes: 35
         steps:
             - name: Checkout
               uses: actions/checkout@v5
@@ -437,14 +436,13 @@ jobs:
 
             - name: Prepare iOS test host
               id: ios-test-host
-              timeout-minutes: 10
+              timeout-minutes: 15
               uses: ./.github/actions/ios-test-host
               with:
                   xcode: ${{ steps.ios-toolchain.outputs.xcode }}
 
             - name: Run iOS unit tests
               id: ios-tests
-              timeout-minutes: 18
               run: npm run test:ios -- -resultBundlePath test-results/ios/NativeEditorTests.xcresult
               env:
                   IOS_DESTINATION: ${{ steps.ios-test-host.outputs.destination }}

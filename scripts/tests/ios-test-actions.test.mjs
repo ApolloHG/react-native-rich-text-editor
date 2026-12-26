@@ -121,7 +121,7 @@ printf '%s\\n' "$@" > "$CAPTURE"
             assert.equal(args[args.indexOf('-destination') + 1], `id=${simulatorId}`, context);
             if (building) {
                 assert.ok(args.includes('-workspace'), context);
-                assert.ok(!existsSync(simctlCalls), 'Building the test host must leave the simulator shut down');
+                assert.ok(!existsSync(simctlCalls), 'The build must not repeat simulator preparation');
             } else {
                 assert.equal(args[args.indexOf('-xctestrun') + 1], testRun, context);
                 assert.ok(!args.some((arg) => ['-workspace', '-scheme', '-derivedDataPath'].includes(arg)), context);
@@ -132,7 +132,7 @@ printf '%s\\n' "$@" > "$CAPTURE"
         const bootChecks = readFileSync(simctlCalls, 'utf8').trim().split('\n')
             .filter((call) => call === `simctl bootstatus ${simulatorId} -b`);
         assert.equal(bootChecks.length, actions.filter((action) => action === 'test-without-building').length,
-            'Only XCTest execution should wait for the simulator to boot');
+            'Each XCTest invocation must confirm the selected simulator is still ready');
     }
     const discoveryDiagnostic = 'Simulator runtime is unavailable for NativeEditorTests.';
     for (const discoveryStatus of ['0', '65']) {
@@ -185,7 +185,10 @@ case "$*" in
         fi
         printf '%s\\n' "$SIMULATOR_ID"
         ;;
-    'simctl boot '*|'simctl bootstatus '*) printf '%s\\n' "$*" >> "$SIMCTL_CALLS" ;;
+    'simctl bootstatus '*)
+        printf '%s\\n' "$*" >> "$SIMCTL_CALLS"
+        exit "\${BOOT_STATUS:-0}"
+        ;;
     *) exit 1 ;;
 esac
 `, { mode: 0o755 });
@@ -215,8 +218,23 @@ esac
         assert.equal(readFileSync(githubOutput, 'utf8').trim(), `destination=id=${simulatorId}`, scenario);
         const calls = existsSync(simctlCalls) ? readFileSync(simctlCalls, 'utf8').trim().split('\n') : [];
         assert.equal(calls.some((call) => call.startsWith('simctl create ')), expectedCreate, scenario);
-        assert.ok(!calls.some((call) => call.startsWith('simctl boot')), scenario);
+        assert.equal(calls.at(-1), `simctl bootstatus ${simulatorId} -b`, `${scenario}: warm the simulator during preparation`);
     }
+    const failedOutput = join(root, 'failed-boot-output');
+    const bootFailure = spawnSync('bash', [join(root, 'scripts/prepare-ios-simulator.sh')], {
+        cwd: root,
+        env: {
+            ...process.env,
+            PATH: `${root}/bin:${process.env.PATH}`,
+            GITHUB_OUTPUT: failedOutput,
+            SIMCTL_CALLS: join(root, 'failed-boot-calls'),
+            SIMCTL_DEVICES: `    iPhone 17 (${simulatorId}) (Shutdown)`,
+            BOOT_STATUS: '1',
+        },
+        encoding: 'utf8',
+    });
+    assert.equal(bootFailure.status, 1, bootFailure.stderr);
+    assert.ok(!existsSync(failedOutput), 'A failed boot must not hand an unavailable simulator to XCTest');
 } finally {
     rmSync(root, { recursive: true, force: true });
 }

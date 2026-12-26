@@ -110,14 +110,14 @@ assert.doesNotMatch(
 const buildJob = requireJob('build-package');
 for (const [job, jobName] of [
   [buildJob, 'build-package'],
-  [requireCiJob('ios'), 'CI ios'],
+  [requireCiJob('ios-native'), 'CI ios-native'],
 ]) {
   assert.match(job, /runs-on:\s*macos-runner\s/, `${jobName} must prelink editor-core on the larger Xcode 27 runner`);
   assert.match(job, /DEVELOPER_DIR:\s*\/Applications\/Xcode_27\.2\.app\/Contents\/Developer\s/,
     `${jobName} must select the Xcode whose linker keeps the UniFFI exports while prelinking`);
 }
 assert.match(buildJob, /env: &xcode-27-toolchain\s+DEVELOPER_DIR:/, 'build-package must define the shared Xcode 27 toolchain selection');
-for (const jobName of ['build-code-highlighting', 'package-contracts', 'security-ios', 'ios-consumer-swiftpm', 'ios-consumer-negative']) {
+for (const jobName of ['build-code-highlighting', 'package-contracts', 'ios-consumer-swiftpm', 'ios-consumer-negative']) {
   const job = requireJob(jobName);
   assert.match(job, /runs-on:\s*macos-runner\s/, `${jobName} must run on the larger Xcode 27 runner`);
   assert.match(job, /env: \*xcode-27-toolchain\s/, `${jobName} must use the same Xcode as the package build`);
@@ -177,7 +177,7 @@ assert.match(
 assert.match(buildJob, /release-artifact\/\*\.tgz/);
 assertRustCache(buildJob, 'build-package');
 
-for (const jobName of ['rust', 'tiptap-interop', 'android-native', 'android', 'ios']) {
+for (const jobName of ['rust', 'tiptap-interop', 'android-native', 'android', 'ios-native']) {
   assertRustCache(requireCiJob(jobName), `CI ${jobName}`);
 }
 
@@ -525,7 +525,8 @@ assert.match(androidBuildSource, /outputs\.upToDateWhen\s*\{\s*false\s*\}/, 'JVM
 const iosSecurityJob = requireJob('security-ios');
 const iosCiJob = requireCiJob('ios');
 const nativeAction = '.github/actions/ios-native';
-for (const job of [iosCiJob, buildJob]) {
+const iosNativeJob = requireCiJob('ios-native');
+for (const job of [iosNativeJob, buildJob]) {
   assert.ok(job.includes(`uses: ./${nativeAction}`), 'Release and CI must share the exact iOS native cache');
 }
 const iosNative = await readFile(path.join(repoRoot, nativeAction, 'action.yml'), 'utf8');
@@ -536,20 +537,30 @@ assert.match(iosNative, /run: npm run build:rust:ios/);
 const iosNativeSaveIndex = iosNative.indexOf('- name: Save iOS native outputs');
 assert.ok(iosNativeSaveIndex > iosNative.indexOf('- name: Verify generated bindings are current'),
   'CI must save validated native outputs immediately, so later cancellation does not discard the build');
-assert.ok(iosCiJob.indexOf(nativeAction) < iosCiJob.indexOf('- name: Prepare iOS test host'),
-  'Native outputs must be saved before simulator startup and XCTest');
+assert.match(iosCiJob, /needs: ios-native\s/, 'XCTest must depend on the native prelink job');
+assert.ok(iosNativeJob.indexOf(nativeAction) < iosNativeJob.indexOf('uses: actions/upload-artifact@v7'));
+assert.match(iosNativeJob, /uses: actions\/upload-artifact@v7\s+with:\s+name: ci-ios-native\s+path: ios\/EditorCore\.xcframework\s+if-no-files-found: error/);
+assert.match(iosCiJob, /uses: actions\/download-artifact@v8\s+with:\s+name: ci-ios-native\s+path: ios\/EditorCore\.xcframework/);
+assert.ok(iosCiJob.indexOf('uses: actions/download-artifact@v8') < iosCiJob.indexOf('- name: Prepare iOS test host'),
+  'The host cache key must include the downloaded native libraries');
 const iosNativeSave = iosNative.split('- name: Save iOS native outputs')[1]?.split(/\n\s+- name:/)[0];
 assert.match(iosNativeSave, /uses: actions\/cache\/save@v5/);
 assert.match(iosNativeSave, /key: \$\{\{ steps\.native-build-cache\.outputs\.cache-primary-key \}\}/);
 assert.equal(iosNative.match(/path: \$\{\{ inputs\.paths \}\}/g)?.length, 2,
   'Native restore and save must cover identical build outputs');
 const iosTestHostAction = await readFile(path.join(repoRoot, '.github/actions/ios-test-host/action.yml'), 'utf8');
+const jobTimeoutMinutes = job => Number(job.split('steps:')[0].match(/timeout-minutes: (\d+)/)?.[1]);
+const nativeTimeout = jobTimeoutMinutes(iosNativeJob);
+assert.ok(nativeTimeout > 0 && nativeTimeout + jobTimeoutMinutes(iosCiJob) < 60,
+  'CI prelink and XCTest budgets must total less than an hour');
 for (const [job, name] of [[iosCiJob, 'CI'], [iosSecurityJob, 'release']]) {
-  const jobTimeout = Number(job.split('steps:')[0].match(/timeout-minutes: (\d+)/)?.[1]);
-  assert.ok(jobTimeout > 0 && jobTimeout <= 40, `${name} must cap iOS runner time at 40 minutes or less`);
+  assert.match(job, /runs-on: macos-26\s/, `${name} XCTest must use the standard macOS runner`);
+  assert.doesNotMatch(job, /DEVELOPER_DIR|xcode-27-toolchain/);
+  const jobTimeout = jobTimeoutMinutes(job);
+  assert.ok(jobTimeout > 0 && jobTimeout <= 35, `${name} must bound the simulator job`);
   const prepareStep = job.split('- name: Prepare iOS test host')[1]?.split(/\n\s+- name:/)[0];
   assert.ok(prepareStep, `${name} must prepare the shared iOS test host`);
-  assert.match(prepareStep, /timeout-minutes: 10\s/, `${name} must stop stalled test host preparation`);
+  assert.match(prepareStep, /timeout-minutes: 15\s/, `${name} must stop stalled test host preparation`);
   assert.match(prepareStep, /uses: \.\/\.github\/actions\/ios-test-host/);
   assert.match(prepareStep, /xcode: \$\{\{ steps\.ios-toolchain\.outputs\.xcode \}\}/);
   assert.doesNotMatch(prepareStep, /\bif:|continue-on-error:/);
@@ -558,7 +569,7 @@ for (const [job, name] of [[iosCiJob, 'CI'], [iosSecurityJob, 'release']]) {
   assert.match(unitTestStep, /^\s+run: npm run test:ios -- -resultBundlePath test-results\/ios\/NativeEditorTests\.xcresult\s*$/m,
     `${name} iOS tests must run without test filters`);
   assert.match(unitTestStep, /NATIVE_EDITOR_IOS_TEST_ACTION: test-without-building/);
-  assert.match(unitTestStep, /timeout-minutes: 18\s/);
+  assert.doesNotMatch(unitTestStep, /timeout-minutes:/, 'XCTest startup and execution must share the remaining job time');
   assert.doesNotMatch(unitTestStep, /\bif:|continue-on-error:/,
     `${name} must execute the full iOS suite on every host cache hit`);
   assert.ok(job.indexOf('- name: Prepare iOS test host') < job.indexOf('- name: Run iOS unit tests'));

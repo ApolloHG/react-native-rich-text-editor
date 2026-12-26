@@ -48,5 +48,7 @@ if [ -z "$simulator_id" ]; then
   )"
 fi
 
+# Give first-boot services time to settle while the test host is built.
+xcrun simctl bootstatus "$simulator_id" -b
 echo "Using simulator destination id=$simulator_id"
 echo "destination=id=$simulator_id" >> "$GITHUB_OUTPUT"
