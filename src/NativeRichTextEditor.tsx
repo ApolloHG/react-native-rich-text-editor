@@ -10,6 +10,7 @@ export {
     type LinkRequestContext,
     type ImageRequestContext,
     type TextColorRequestContext,
+    type RichTextEditorBaseProps,
     type RichTextEditorProps,
     type RichTextEditorRef,
     type RichTextEditorCaretRect,

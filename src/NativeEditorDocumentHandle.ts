@@ -137,22 +137,23 @@ export function _assertNativeEditorDocumentHandle(
 }
 
 /**
- * Create the native document session every other API binds to. Create it once
- * per document : `useMemo`, not on each render : and destroy it when its
- * owner unmounts.
+ * Create a caller-owned native document session. For a local React editor,
+ * use `useRichTextEditor` to manage the session automatically.
  *
  * @throws NativeEditorErrorBase when the config is rejected: a malformed
  * schema, an out-of-range limit, or content the engine cannot parse.
  *
  * @example
- * ```ts
- * const documentHandle = useMemo(
- *     () => createNativeEditorDocumentHandle({
- *         initialization: { type: 'localHtml', html: '<p>Hello world</p>' },
- *     }),
- *     []
- * );
- * useEffect(() => () => documentHandle.destroy(), [documentHandle]);
+ * ```tsx
+ * const [documentHandle, setDocumentHandle] = useState<NativeEditorDocumentHandle | null>(null);
+ * useEffect(() => {
+ *     const handle = createNativeEditorDocumentHandle({
+ *         initialization: { type: 'localEmpty' },
+ *     });
+ *     setDocumentHandle(handle);
+ *     return () => handle.destroy();
+ * }, []);
+ * return documentHandle && <RichTextEditor documentHandle={documentHandle} />;
  * ```
  */
 export function createNativeEditorDocumentHandle(

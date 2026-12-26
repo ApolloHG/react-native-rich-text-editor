@@ -1,7 +1,14 @@
 export type { TextAlign } from './TextAlignment';
 
 export {
+    useRichTextEditor,
+    type RichTextEditorInstance,
+    type UseRichTextEditorOptions,
+} from './useRichTextEditor';
+
+export {
     RichTextEditor,
+    type RichTextEditorBaseProps,
     type RichTextEditorProps,
     type RichTextEditorRef,
     type RichTextEditorCaretRect,

@@ -7,12 +7,15 @@ npm install @apollohg/react-native-rich-text-editor-code-highlighting
 ```
 
 ```tsx
-import { RichTextEditor } from '@apollohg/react-native-rich-text-editor';
+import { RichTextEditor, useRichTextEditor } from '@apollohg/react-native-rich-text-editor';
 import { createCodeHighlightingAddon } from '@apollohg/react-native-rich-text-editor-code-highlighting';
 
 const highlighting = createCodeHighlightingAddon({ theme: 'base16-ocean.dark' });
 
-<RichTextEditor documentHandle={documentHandle} addons={[highlighting]} />;
+export function CodeEditor() {
+    const editor = useRichTextEditor();
+    return <RichTextEditor editor={editor} addons={[highlighting]} />;
+}
 ```
 
 `RichTextViewer` accepts the same addon. Set the code block's `language` attribute to select its grammar. Supported language values are `javascript`/`js`, `typescript`/`ts`, `tsx`, `jsx`, `swift`, `kotlin`/`kt`, `rust`/`rs`, `python`/`py`, `json`, `html`, `css`, and `bash`/`shell`/`sh`. JSX uses the TypeScript React grammar. Missing, plain, and unsupported language values render ordinary code without guessing.

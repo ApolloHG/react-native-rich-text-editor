@@ -1,5 +1,6 @@
 import type { TextAlign } from './TextAlignment';
 import { type NativeEditorDocumentChangeEvent } from './useNativeEditor';
+import { type RichTextEditorInstance } from './useRichTextEditor';
 import { type NativeEditorResolvedSelectionFrame } from './NativeEditorTypes';
 import {
     type DocumentJSON,
@@ -127,22 +128,8 @@ export interface ImageRequestContext {
     insertImage: (src: string, attrs?: Omit<ImageNodeAttributes, 'src'>) => void;
 }
 
-/**
- * The v2 prop contract. Initialization and input policy are NOT props:
- * - `initialContent` / `initialJSON` are gone: initial document state
- *   belongs to the handle's creation config (`NativeEditorInitialization`:
- *   `localEmpty` / `localJson` / `localHtml` / `room`).
- * - `schema` and `fragmentName` belong to `NativeEditorCreateConfig`.
- * - `maxLength`, engine-enforced `allowBase64Images`, `readOnly`,
- *   `inputFilter` and `inputRules` belong to `NativeEditorCreateConfig.policy`.
- * - `resourceLimits` belongs to `NativeEditorCreateConfig.limits.resource`.
- *   `editable` is only a per-view interaction gate; it never changes the
- *   handle's engine read-only policy.
- * - `autoDetectLinks`, `preserveSelectionOnValueJSONReset`, and
- *   `selectionOnValueJSONReset` were removed with the legacy bridge and have
- *   no v2 equivalent.
- */
-export interface RichTextEditorProps {
+/** View options shared by managed editors and caller-owned document handles. */
+export interface RichTextEditorBaseProps {
     /** Accessible name announced for the native editable control. */
     accessibilityLabel?: string;
     /** Additional guidance announced for the native editable control. */
@@ -235,19 +222,6 @@ export interface RichTextEditorProps {
     /** Defaults to a native long-press menu on iOS and Android. */
     tableToolbar?: false | ((state: TableToolbarState) => ReactNode);
     /**
-     * Shared v2 document session : the only construction path. The native
-     * view binds to the same session (its editorId is passed straight to the
-     * view), so typing, IME, selection, and toolbar commands flow through
-     * the native v2 adapters into the shared engine while this component
-     * drives the retained document API (`value`, `valueJSON`, `setContent`,
-     * `setContentJson`, `getContent`, `getContentJson`) through the same
-     * handle. The same handle is handed to the collaboration controller
-     * (one session). Initialization belongs to the handle's creation config.
-     * A room handle awaiting the server document renders nothing until Rust
-     * promotes an accepted Step 2.
-     */
-    documentHandle: NativeEditorDocumentHandle;
-    /**
      * Revision signal rendered by the collaboration controller. Advances
      * trigger an authoritative engine re-read (remote commits, promotions).
      */
@@ -255,6 +229,21 @@ export interface RichTextEditorProps {
     /** Application notification after a successful local mutation. Native transport wakes independently. */
     onLocalCommit?: () => void;
 }
+
+interface ManagedRichTextEditorProps extends RichTextEditorBaseProps {
+    /** Local editor returned by useRichTextEditor. The hook manages its lifetime. */
+    editor: RichTextEditorInstance;
+    documentHandle?: never;
+}
+
+export interface RichTextEditorDocumentProps extends RichTextEditorBaseProps {
+    /** Caller-owned session, optionally shared with a headless binding or collaboration controller. */
+    documentHandle: NativeEditorDocumentHandle;
+    editor?: never;
+}
+
+/** Supply exactly one of `editor` and `documentHandle`. */
+export type RichTextEditorProps = ManagedRichTextEditorProps | RichTextEditorDocumentProps;
 
 export interface RichTextEditorRef {
     /** Programmatically focus the editor. */

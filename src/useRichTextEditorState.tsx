@@ -21,7 +21,7 @@ import { useNativeEditorDocument } from './useNativeEditor';
 import { normalizeEditorAddons, type MentionQueryChangeEvent } from './addons';
 import { type AtomViewport } from './AtomHost';
 import { useFocusPreservingFrames } from './useFocusPreservingFrames';
-import { type RichTextEditorProps, type RichTextEditorRef } from './RichTextEditorTypes';
+import { type RichTextEditorDocumentProps, type RichTextEditorRef } from './RichTextEditorTypes';
 import {
     useSerializedValue,
     stringifyCachedJson,
@@ -93,7 +93,7 @@ export function useRichTextEditorState(
         onBlur,
         focusPreservingRefs,
         onLocalCommit,
-    }: RichTextEditorProps,
+    }: RichTextEditorDocumentProps,
     ref: React.ForwardedRef<RichTextEditorRef>
 ) {
     const addons = useMemo(() => normalizeEditorAddons(addonDescriptors), [ addonDescriptors ]);

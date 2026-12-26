@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
@@ -6,10 +6,10 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { createCodeHighlightingAddon } from '@apollohg/react-native-rich-text-editor-code-highlighting';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-    createNativeEditorDocumentHandle,
     DEFAULT_EDITOR_IMAGE_LOADING_POLICY,
     EditorNodeUpdateError,
     RichTextEditor,
+    useRichTextEditor,
     defaultSchema,
     withAtomsSchema,
     withImagesSchema,
@@ -95,17 +95,11 @@ function EditorScreen() {
     const [ taskListAvailable, setTaskListAvailable ] = useState(false);
     const [ statusError, setStatusError ] = useState<string | null>(null);
 
-    const documentHandle = useMemo(
-        () =>
-            createNativeEditorDocumentHandle({
-                schema: documentSchema,
-                initialization: { type: 'localJson', json: INITIAL_DOCUMENT },
-                policy: { inputRules: { preset: 'markdown' } },
-            }),
-        []
-    );
-
-    useEffect(() => () => documentHandle.destroy(), [ documentHandle ]);
+    const editor = useRichTextEditor({
+        schema: documentSchema,
+        initialContent: INITIAL_DOCUMENT,
+        policy: { inputRules: { preset: 'markdown' } },
+    });
 
     /** Keeps the previous list when the filter result is unchanged, so the addons prop is stable across keystrokes. */
     const handleMentionQueryChange = useCallback((event: MentionQueryChangeEvent) => {
@@ -211,7 +205,7 @@ function EditorScreen() {
                 )}
                 <RichTextEditor
                     ref={editorRef}
-                    documentHandle={documentHandle}
+                    editor={editor}
                     atoms={editorAtoms}
                     addons={addons}
                     theme={theme}
