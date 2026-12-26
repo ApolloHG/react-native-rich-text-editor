@@ -30,9 +30,11 @@ runs:
           shell: bash
           run: bash scripts/prepare-ios-simulator.sh
 
-        - name: Setup iOS compiler cache
+        - name: Cache iOS test dependencies
           if: steps.ios-test-build.outputs.cache-hit != 'true'
           uses: ./.github/actions/ios-build-cache
+          with:
+              cache-compiler: 'false'
 
         - name: Install iOS test dependencies
           if: steps.ios-test-build.outputs.cache-hit != 'true'

@@ -560,7 +560,8 @@ for (const [job, name] of [[iosCiJob, 'CI'], [iosSecurityJob, 'release']]) {
   assert.ok(jobTimeout > 0 && jobTimeout <= 35, `${name} must bound the simulator job`);
   const prepareStep = job.split('- name: Prepare iOS test host')[1]?.split(/\n\s+- name:/)[0];
   assert.ok(prepareStep, `${name} must prepare the shared iOS test host`);
-  assert.match(prepareStep, /timeout-minutes: 15\s/, `${name} must stop stalled test host preparation`);
+  assert.doesNotMatch(prepareStep, /timeout-minutes:/,
+    `${name} must allow a successful cold build to finish saving its products within the job budget`);
   assert.match(prepareStep, /uses: \.\/\.github\/actions\/ios-test-host/);
   assert.match(prepareStep, /xcode: \$\{\{ steps\.ios-toolchain\.outputs\.xcode \}\}/);
   assert.doesNotMatch(prepareStep, /\bif:|continue-on-error:/);
@@ -577,7 +578,7 @@ for (const [job, name] of [[iosCiJob, 'CI'], [iosSecurityJob, 'release']]) {
   assert.match(uploadStep, /if: \$\{\{ !cancelled\(\) && steps\.ios-tests\.outcome != 'skipped' \}\}/);
   assert.match(uploadStep, /timeout-minutes: 2\s/);
 }
-for (const step of ['Setup iOS compiler cache', 'Install iOS test dependencies']) {
+for (const step of ['Cache iOS test dependencies', 'Install iOS test dependencies']) {
   const setup = iosTestHostAction.split(`- name: ${step}`)[1]?.split(/\n\s+- name:/)[0];
   assert.match(setup, /if: steps\.ios-test-build\.outputs\.cache-hit != 'true'/,
     `Exact test host hits must skip ${step}`);

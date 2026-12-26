@@ -162,7 +162,7 @@ printf '%s\\n' "$@" > "$CAPTURE"
         'The shared test host action must prepare an iOS simulator');
     assert.match(testHostAction, /destination:\s+description: [^\n]+\s+value: \$\{\{ steps\.ios-simulator\.outputs\.destination \}\}/,
         'The shared test host action must publish the prepared simulator destination');
-    const testHostStep = /- name: Prepare iOS test host\s+id: ios-test-host\s+timeout-minutes: \d+\s+uses: \.\/\.github\/actions\/ios-test-host/;
+    const testHostStep = /- name: Prepare iOS test host\s+id: ios-test-host\s+uses: \.\/\.github\/actions\/ios-test-host/;
     const testHostDestination = /IOS_DESTINATION: \$\{\{ steps\.ios-test-host\.outputs\.destination \}\}/;
     const ciIosJob = ciWorkflow.split('\n  ios:\n')[1];
     assert.ok(ciIosJob, 'CI must define the iOS job');

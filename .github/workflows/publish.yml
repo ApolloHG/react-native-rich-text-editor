@@ -436,7 +436,6 @@ jobs:
 
             - name: Prepare iOS test host
               id: ios-test-host
-              timeout-minutes: 15
               uses: ./.github/actions/ios-test-host
               with:
                   xcode: ${{ steps.ios-toolchain.outputs.xcode }}
