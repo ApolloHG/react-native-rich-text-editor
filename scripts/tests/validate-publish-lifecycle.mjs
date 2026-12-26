@@ -49,6 +49,11 @@ const requireCiJob = (jobName) => workflowJob(ciWorkflow, jobName, 'CI');
 const ciPushTrigger = ciWorkflow.split('\n  push:\n')[1]?.split('\n  pull_request:')[0];
 assert.ok(ciPushTrigger, 'CI must run after changes land on a release branch');
 assert.match(ciPushTrigger, /^\s+- main\s*$/m, 'CI must validate pushes to the default main release branch');
+const publishTriggers = publishWorkflow.split('\nconcurrency:')[0];
+assert.doesNotMatch(publishTriggers, /^    push:/m, 'Pushes must not start a second release rehearsal alongside CI');
+assert.match(publishTriggers, /^    pull_request:\s+paths:/m);
+assert.match(publishTriggers, /^    workflow_dispatch:/m);
+assert.match(publishTriggers, /^    release:\s+types:\s+- published/m);
 
 const assertRustCache = (job, jobName) => {
   assert.match(
@@ -139,10 +144,10 @@ for (const input of [
 ]) {
   assert.ok(nativeRestore.includes(`'${input}'`), `native cache must include ${input}`);
 }
-assert.match(buildJob, /xcodebuild -version/, 'native cache must identify the selected Xcode toolchain');
+assert.match(buildJob, /run: bash scripts\/identify-ios-toolchain.sh/, 'native cache must identify the selected Xcode toolchain');
 for (const stepName of [
   'Setup Java', 'Setup Rust', 'Cache Cargo', 'Install cargo-ndk',
-  'Setup Android SDK', 'Setup Android NDK', 'Build editor-core for all shipping targets',
+  'Setup Android SDK', 'Setup Android NDK', 'Prepare iOS native outputs', 'Build editor-core for Android',
 ]) {
   assert.match(buildJob, new RegExp(
     `- name: ${stepName}\\s+if: steps\\.native-build-cache\\.outputs\\.cache-hit != 'true'`,
@@ -196,12 +201,15 @@ for (const dependency of ciDependencies) {
 }
 
 for (const jobName of [
-  'package-contracts',
   'security-rust-typescript',
   'android-release-validation',
 ]) {
   assertRustCache(requireJob(jobName), jobName);
 }
+const rustValidation = requireJob('security-rust-typescript');
+assert.match(rustValidation, /runs-on: linux-runner/);
+assert.match(rustValidation, /- name: Run Rust tests\s+run: npm run test:rust\s/);
+assert.doesNotMatch(requireJob('package-contracts'), /npm run test:rust/);
 
 for (const jobName of [
   'package-contracts',
@@ -508,7 +516,7 @@ assert.match(highlightingJob, /key: highlighting-native-v1-/);
 assert.match(highlightingJob, /packages\/code-highlighting run test:rust/);
 assert.match(publishWorkflow, /GRADLE_OPTS: -Dorg.gradle.caching=true/);
 assert.match(androidReleaseJob, /check: \[jvm-lint, rn076, api24\]/);
-for (const name of ['security-ios', 'ios-consumer-positive', 'ios-consumer-negative']) {
+for (const name of ['ios-consumer-positive', 'ios-consumer-negative']) {
   assert.match(requireJob(name), /uses: \.\/\.github\/actions\/ios-build-cache/);
 }
 const androidBuildSource = await readFile(path.join(repoRoot, 'android/build.gradle'), 'utf8');
@@ -516,20 +524,32 @@ assert.match(androidBuildSource, /outputs\.cacheIf\s*\{\s*false\s*\}/, 'Fixture-
 assert.match(androidBuildSource, /outputs\.upToDateWhen\s*\{\s*false\s*\}/, 'JVM tests must re-read external security fixtures');
 const iosSecurityJob = requireJob('security-ios');
 const iosCiJob = requireCiJob('ios');
-const iosNativeSaveIndex = iosCiJob.indexOf('- name: Save iOS native outputs');
-assert.ok(iosNativeSaveIndex > iosCiJob.indexOf('- name: Verify generated bindings are current'),
+const nativeAction = '.github/actions/ios-native';
+for (const job of [iosCiJob, buildJob]) {
+  assert.ok(job.includes(`uses: ./${nativeAction}`), 'Release and CI must share the exact iOS native cache');
+}
+const iosNative = await readFile(path.join(repoRoot, nativeAction, 'action.yml'), 'utf8');
+assert.match(iosNative, /key: ci-native-ios-v1-.*inputs\.xcode.*hashFiles/);
+assert.doesNotMatch(iosNative, /restore-keys:/, 'Native outputs must match all build inputs');
+assert.match(iosNative, /- name: Build editor-core for iOS\s+if: steps\.native-build-cache\.outputs\.cache-hit != 'true'/);
+assert.match(iosNative, /run: npm run build:rust:ios/);
+const iosNativeSaveIndex = iosNative.indexOf('- name: Save iOS native outputs');
+assert.ok(iosNativeSaveIndex > iosNative.indexOf('- name: Verify generated bindings are current'),
   'CI must save validated native outputs immediately, so later cancellation does not discard the build');
-assert.ok(iosNativeSaveIndex < iosCiJob.indexOf('- name: Prepare iOS test host'),
+assert.ok(iosCiJob.indexOf(nativeAction) < iosCiJob.indexOf('- name: Prepare iOS test host'),
   'Native outputs must be saved before simulator startup and XCTest');
-const iosNativeSave = iosCiJob.split('- name: Save iOS native outputs')[1]?.split(/\n\s+- name:/)[0];
+const iosNativeSave = iosNative.split('- name: Save iOS native outputs')[1]?.split(/\n\s+- name:/)[0];
 assert.match(iosNativeSave, /uses: actions\/cache\/save@v5/);
 assert.match(iosNativeSave, /key: \$\{\{ steps\.native-build-cache\.outputs\.cache-primary-key \}\}/);
-assert.match(iosNativeSave, /path: \*ios-native-cache-paths/);
+assert.equal(iosNative.match(/path: \$\{\{ inputs\.paths \}\}/g)?.length, 2,
+  'Native restore and save must cover identical build outputs');
 const iosTestHostAction = await readFile(path.join(repoRoot, '.github/actions/ios-test-host/action.yml'), 'utf8');
 for (const [job, name] of [[iosCiJob, 'CI'], [iosSecurityJob, 'release']]) {
-  assert.match(job, /timeout-minutes:\s*90/, `${name} must retain the full-suite time budget`);
+  const jobTimeout = Number(job.split('steps:')[0].match(/timeout-minutes: (\d+)/)?.[1]);
+  assert.ok(jobTimeout > 0 && jobTimeout <= 40, `${name} must cap iOS runner time at 40 minutes or less`);
   const prepareStep = job.split('- name: Prepare iOS test host')[1]?.split(/\n\s+- name:/)[0];
   assert.ok(prepareStep, `${name} must prepare the shared iOS test host`);
+  assert.match(prepareStep, /timeout-minutes: 10\s/, `${name} must stop stalled test host preparation`);
   assert.match(prepareStep, /uses: \.\/\.github\/actions\/ios-test-host/);
   assert.match(prepareStep, /xcode: \$\{\{ steps\.ios-toolchain\.outputs\.xcode \}\}/);
   assert.doesNotMatch(prepareStep, /\bif:|continue-on-error:/);
@@ -538,9 +558,18 @@ for (const [job, name] of [[iosCiJob, 'CI'], [iosSecurityJob, 'release']]) {
   assert.match(unitTestStep, /^\s+run: npm run test:ios -- -resultBundlePath test-results\/ios\/NativeEditorTests\.xcresult\s*$/m,
     `${name} iOS tests must run without test filters`);
   assert.match(unitTestStep, /NATIVE_EDITOR_IOS_TEST_ACTION: test-without-building/);
+  assert.match(unitTestStep, /timeout-minutes: 18\s/);
   assert.doesNotMatch(unitTestStep, /\bif:|continue-on-error:/,
     `${name} must execute the full iOS suite on every host cache hit`);
   assert.ok(job.indexOf('- name: Prepare iOS test host') < job.indexOf('- name: Run iOS unit tests'));
+  const uploadStep = job.split('- name: Upload iOS test results')[1]?.split(/\n\s+- name:/)[0];
+  assert.match(uploadStep, /if: \$\{\{ !cancelled\(\) && steps\.ios-tests\.outcome != 'skipped' \}\}/);
+  assert.match(uploadStep, /timeout-minutes: 2\s/);
+}
+for (const step of ['Setup iOS compiler cache', 'Install iOS test dependencies']) {
+  const setup = iosTestHostAction.split(`- name: ${step}`)[1]?.split(/\n\s+- name:/)[0];
+  assert.match(setup, /if: steps\.ios-test-build\.outputs\.cache-hit != 'true'/,
+    `Exact test host hits must skip ${step}`);
 }
 const iosBuildStep = iosTestHostAction.split('- name: Build iOS test host')[1]?.split(/\n\s+- name:/)[0];
 assert.ok(iosBuildStep, 'the shared action must build the complete iOS test host');

@@ -62,6 +62,9 @@ try {
 
     const simulatorId = 'A3615395-EDA9-4A60-982A-D428BCC5719B';
     const otherSimulatorId = 'B548F91A-98D1-4F57-B9A6-42D802DC911F';
+    const testRun = join(root, 'Build Products', 'NativeEditorTests_iphonesimulator27.2-arm64.xctestrun');
+    mkdirSync(dirname(testRun));
+    writeFileSync(testRun, 'fixture');
     writeFileSync(join(root, 'bin/xcrun'), `#!/bin/bash
 case "$*" in
     'simctl list devices available') printf '%s\\n' "$SIMCTL_DEVICES" ;;
@@ -86,7 +89,10 @@ printf '%s\\n' "$@" > "$CAPTURE"
             : ['build-for-testing', 'test-without-building', 'test-without-building'];
         let selectedDestination = '';
         for (const [index, action] of actions.entries()) {
-            const run = spawnSync('bash', [join(root, 'scripts/run-ios-tests.sh')], {
+            const building = action === 'build-for-testing';
+            const filter = '-only-testing:NativeEditorTests/RenderBridgeTests';
+            const testArgs = index === actions.length - 1 ? [filter] : ['-resultBundlePath', 'results.xcresult'];
+            const run = spawnSync('bash', [join(root, 'scripts/run-ios-tests.sh'), ...(building ? [] : testArgs)], {
                 env: {
                     ...process.env,
                     PATH: `${root}/bin:${process.env.PATH}`,
@@ -96,6 +102,8 @@ printf '%s\\n' "$@" > "$CAPTURE"
                     IOS_SIMULATOR_NAME: '',
                     IOS_DEVICE_ID: '',
                     NATIVE_EDITOR_IOS_TEST_ACTION: action,
+                    NATIVE_EDITOR_IOS_XCTESTRUN: building ? '' : testRun,
+                    NATIVE_EDITOR_IOS_DERIVED_DATA: join(root, 'derived'),
                     SIMCTL_CALLS: simctlCalls,
                     SIMCTL_DEVICES: `== Devices ==\n-- iOS 26.2 --\n    iPhone 16e (${simulatorId}) (${index === 0 ? 'Booted' : 'Shutdown'})`,
                     XCODE_DESTINATIONS: 'No eligible simulator destinations are currently reported.',
@@ -111,11 +119,20 @@ printf '%s\\n' "$@" > "$CAPTURE"
             const args = readFileSync(join(root, 'args'), 'utf8').trim().split('\n');
             assert.equal(args[0], action, context);
             assert.equal(args[args.indexOf('-destination') + 1], `id=${simulatorId}`, context);
+            if (building) {
+                assert.ok(args.includes('-workspace'), context);
+                assert.ok(!existsSync(simctlCalls), 'Building the test host must leave the simulator shut down');
+            } else {
+                assert.equal(args[args.indexOf('-xctestrun') + 1], testRun, context);
+                assert.ok(!args.some((arg) => ['-workspace', '-scheme', '-derivedDataPath'].includes(arg)), context);
+                assert.deepEqual(args.slice(-testArgs.length), testArgs, context);
+            }
         }
         assert.equal(selectedDestination, `id=${simulatorId}`, 'Simulator destination must persist for subsequent GitHub Actions steps');
         const bootChecks = readFileSync(simctlCalls, 'utf8').trim().split('\n')
             .filter((call) => call === `simctl bootstatus ${simulatorId} -b`);
-        assert.equal(bootChecks.length, actions.length, 'Each step must wait for the same simulator to boot');
+        assert.equal(bootChecks.length, actions.filter((action) => action === 'test-without-building').length,
+            'Only XCTest execution should wait for the simulator to boot');
     }
     const discoveryDiagnostic = 'Simulator runtime is unavailable for NativeEditorTests.';
     for (const discoveryStatus of ['0', '65']) {
@@ -145,7 +162,7 @@ printf '%s\\n' "$@" > "$CAPTURE"
         'The shared test host action must prepare an iOS simulator');
     assert.match(testHostAction, /destination:\s+description: [^\n]+\s+value: \$\{\{ steps\.ios-simulator\.outputs\.destination \}\}/,
         'The shared test host action must publish the prepared simulator destination');
-    const testHostStep = /- name: Prepare iOS test host\s+id: ios-test-host\s+uses: \.\/\.github\/actions\/ios-test-host/;
+    const testHostStep = /- name: Prepare iOS test host\s+id: ios-test-host\s+timeout-minutes: \d+\s+uses: \.\/\.github\/actions\/ios-test-host/;
     const testHostDestination = /IOS_DESTINATION: \$\{\{ steps\.ios-test-host\.outputs\.destination \}\}/;
     const ciIosJob = ciWorkflow.split('\n  ios:\n')[1];
     assert.ok(ciIosJob, 'CI must define the iOS job');
@@ -158,7 +175,6 @@ printf '%s\\n' "$@" > "$CAPTURE"
     }
     writeFileSync(join(root, 'bin/xcrun'), `#!/bin/bash
 case "$*" in
-    'simctl list runtimes available') printf '%s\\n' "$SIMCTL_RUNTIMES" ;;
     'simctl list devicetypes') printf '%s\\n' "$SIMCTL_DEVICE_TYPES" ;;
     'simctl list devices available') printf '%s\\n' "$SIMCTL_DEVICES" ;;
     'simctl create '*)
@@ -191,16 +207,15 @@ esac
                 SIMCTL_CALLS: simctlCalls,
                 SIMULATOR_ID: simulatorId,
                 SIMCTL_DEVICES: devices,
-                SIMCTL_RUNTIMES: '== Runtimes ==\niOS 26.5 (26.5 - 23F77) - com.apple.CoreSimulator.SimRuntime.iOS-26-5\niOS 27.0 (27.0 - 24A434) - com.apple.CoreSimulator.SimRuntime.iOS-27-0\niOS 27.1 (27.1 - 24A94425) - com.apple.CoreSimulator.SimRuntime.iOS-27-1',
                 SIMCTL_DEVICE_TYPES: 'iPhone 16 (com.apple.CoreSimulator.SimDeviceType.iPhone-16)',
             },
             encoding: 'utf8',
         });
         assert.equal(run.status, 0, `${scenario}\n${run.stdout}\n${run.stderr}`);
         assert.equal(readFileSync(githubOutput, 'utf8').trim(), `destination=id=${simulatorId}`, scenario);
-        const calls = readFileSync(simctlCalls, 'utf8').trim().split('\n');
+        const calls = existsSync(simctlCalls) ? readFileSync(simctlCalls, 'utf8').trim().split('\n') : [];
         assert.equal(calls.some((call) => call.startsWith('simctl create ')), expectedCreate, scenario);
-        assert.ok(calls.includes(`simctl bootstatus ${simulatorId} -b`), scenario);
+        assert.ok(!calls.some((call) => call.startsWith('simctl boot')), scenario);
     }
 } finally {
     rmSync(root, { recursive: true, force: true });

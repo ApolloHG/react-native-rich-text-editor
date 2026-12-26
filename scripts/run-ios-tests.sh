@@ -187,15 +187,20 @@ resolve_destination() {
   exit 1
 }
 
+test_action="${NATIVE_EDITOR_IOS_TEST_ACTION:-test}"
+case "$test_action" in
+  test|build-for-testing|test-without-building) ;;
+  *) echo "Unsupported iOS test action: $test_action" >&2; exit 2 ;;
+esac
+
 destination="$(resolve_destination)"
 
 is_physical_device_destination() {
   [[ "$1" == platform=iOS,* ]]
 }
 
-if [[ "$destination" =~ ^id= ]]; then
+if [[ "$test_action" != build-for-testing && "$destination" =~ ^id= ]]; then
   simulator_id="${destination#id=}"
-  xcrun simctl boot "$simulator_id" >/dev/null 2>&1 || true
   xcrun simctl bootstatus "$simulator_id" -b
 fi
 
@@ -205,27 +210,22 @@ fi
 
 echo "Running iOS tests with destination: $destination"
 
-derived_data_build_location="-IDEBuildLocationStyle=Unique"
-test_action="${NATIVE_EDITOR_IOS_TEST_ACTION:-test}"
-case "$test_action" in
-  test|build-for-testing|test-without-building) ;;
-  *) echo "Unsupported iOS test action: $test_action" >&2; exit 2 ;;
-esac
-
 xcodebuild_args=(
   "$test_action"
-  -workspace "$workspace"
-  -scheme "$scheme"
   -destination "$destination"
   -parallel-testing-enabled NO
-  ONLY_ACTIVE_ARCH=YES
 )
 
-if [[ -n "${NATIVE_EDITOR_IOS_DERIVED_DATA:-}" ]]; then
-  xcodebuild_args+=(
-    -derivedDataPath "$NATIVE_EDITOR_IOS_DERIVED_DATA"
-    "$derived_data_build_location"
-  )
+if [[ "$test_action" == test-without-building && -n "${NATIVE_EDITOR_IOS_XCTESTRUN:-}" ]]; then
+  xcodebuild_args+=(-xctestrun "$NATIVE_EDITOR_IOS_XCTESTRUN")
+else
+  xcodebuild_args+=(-workspace "$workspace" -scheme "$scheme" ONLY_ACTIVE_ARCH=YES)
+  if [[ -n "${NATIVE_EDITOR_IOS_DERIVED_DATA:-}" ]]; then
+    xcodebuild_args+=(
+      -derivedDataPath "$NATIVE_EDITOR_IOS_DERIVED_DATA"
+      -IDEBuildLocationStyle=Unique
+    )
+  fi
 fi
 
 device_build_settings=()

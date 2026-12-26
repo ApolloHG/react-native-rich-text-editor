@@ -1,0 +1,39 @@
+name: Prepare iOS native outputs
+description: Reuse verified editor-core libraries and bindings across CI and release builds.
+inputs:
+    xcode:
+        description: Selected Xcode toolchain fingerprint.
+        required: true
+    paths:
+        description: Native outputs to restore and save together.
+        default: |
+            rust/bindings
+            rust/ios
+            ios/Generated_editor_core.swift
+            ios/editor_coreFFI
+            ios/EditorCore.xcframework
+runs:
+    using: composite
+    steps:
+        - name: Restore iOS native outputs
+          id: native-build-cache
+          uses: actions/cache/restore@v5
+          with:
+              path: ${{ inputs.paths }}
+              key: ci-native-ios-v1-${{ runner.os }}-${{ runner.arch }}-rust-1.95.0-${{ inputs.xcode }}-${{ hashFiles('rust/editor-core/src/**', 'rust/editor-core/*.toml', 'rust/editor-core/Cargo.lock', 'rust/editor-core/build.rs', 'rust/editor-core/.cargo/**', 'rust/vendor/**', 'rust/*.sh', 'rust/*.py', '.cargo/**', 'rust/.cargo/**', 'rust/bindings/**', 'ios/Generated_editor_core.swift', 'ios/editor_coreFFI/**') }}
+
+        - name: Build editor-core for iOS
+          if: steps.native-build-cache.outputs.cache-hit != 'true'
+          shell: bash
+          run: npm run build:rust:ios
+
+        - name: Verify generated bindings are current
+          shell: bash
+          run: git diff --exit-code -- rust/bindings ios/Generated_editor_core.swift ios/editor_coreFFI
+
+        - name: Save iOS native outputs
+          if: steps.native-build-cache.outputs.cache-hit != 'true'
+          uses: actions/cache/save@v5
+          with:
+              path: ${{ inputs.paths }}
+              key: ${{ steps.native-build-cache.outputs.cache-primary-key }}

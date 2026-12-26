@@ -5,10 +5,8 @@ on:
         types:
             - published
     workflow_dispatch:
-    push:
-        branches:
-          - main
-        paths: &release-paths
+    pull_request:
+        paths:
             - 'packages/**'
             - 'Package.swift'
             - 'ios/SwiftPM/**'
@@ -24,8 +22,6 @@ on:
             - '!**/*.md'
             - '!**/*.mdx'
             - '!**/docs/**'
-    pull_request:
-        paths: *release-paths
 
 concurrency:
     group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
@@ -51,11 +47,7 @@ jobs:
 
             - name: Identify native toolchain
               id: native-toolchain
-              shell: bash
-              run: |
-                  set -euo pipefail
-                  xcode_hash="$(xcodebuild -version | shasum -a 256 | cut -d ' ' -f 1)"
-                  echo "xcode=$xcode_hash" >> "$GITHUB_OUTPUT"
+              run: bash scripts/identify-ios-toolchain.sh
 
             - name: Restore native build cache
               id: native-build-cache
@@ -124,12 +116,16 @@ jobs:
             - name: Install dependencies
               run: npm ci
 
-            - name: Build editor-core for all shipping targets
+            - name: Prepare iOS native outputs
               if: steps.native-build-cache.outputs.cache-hit != 'true'
-              run: |
-                  bash rust/generate-bindings.sh
-                  bash rust/build-ios.sh
-                  bash rust/build-android.sh
+              timeout-minutes: 15
+              uses: ./.github/actions/ios-native
+              with:
+                  xcode: ${{ steps.native-toolchain.outputs.xcode }}
+
+            - name: Build editor-core for Android
+              if: steps.native-build-cache.outputs.cache-hit != 'true'
+              run: bash rust/build-android.sh
 
             - name: Verify generated bindings are current
               run: git diff --exit-code -- rust/bindings ios/Generated_editor_core.swift ios/editor_coreFFI
@@ -187,11 +183,7 @@ jobs:
 
             - name: Identify native toolchain
               id: native-toolchain
-              shell: bash
-              run: |
-                  set -euo pipefail
-                  xcode_hash="$(xcodebuild -version | shasum -a 256 | cut -d ' ' -f 1)"
-                  echo "xcode=$xcode_hash" >> "$GITHUB_OUTPUT"
+              run: bash scripts/identify-ios-toolchain.sh
 
             - name: Restore native build cache
               id: native-build-cache
@@ -323,18 +315,6 @@ jobs:
                       package-lock.json
                       example/package-lock.json
 
-            - name: Setup Rust
-              uses: dtolnay/rust-toolchain@1.95.0
-
-            - name: Cache Cargo
-              uses: Swatinem/rust-cache@v2
-              with:
-                  workspaces: rust/editor-core
-                  shared-key: editor-core
-                  cache-on-failure: true
-                  cache-workspace-crates: true
-                  key: ${{ github.job }}-${{ hashFiles('rust/editor-core/src/**', 'rust/editor-core/tests/**', 'rust/editor-core/benches/**') }}
-
             - name: Install dependencies
               run: |
                   npm ci
@@ -362,9 +342,6 @@ jobs:
             - name: Lint Swift sources
               run: npm run lint:ios
 
-            - name: Run Rust tests
-              run: npm run test:rust
-
             - name: Run JavaScript tests
               run: npm test
 
@@ -389,7 +366,7 @@ jobs:
     security-rust-typescript:
         needs: build-package
         runs-on: linux-runner
-        timeout-minutes: 15
+        timeout-minutes: 25
         steps:
             - name: Checkout
               uses: actions/checkout@v5
@@ -422,6 +399,9 @@ jobs:
                   name: ${{ env.RELEASE_ARTIFACT_NAME }}
                   path: .
 
+            - name: Run Rust tests
+              run: npm run test:rust
+
             - name: Validate Rust and TypeScript security behavior
               run: npm run validate:security -- --release --behavior
               env:
@@ -431,14 +411,14 @@ jobs:
         needs: build-package
         runs-on: macos-runner
         env: *xcode-27-toolchain
-        timeout-minutes: 90
+        timeout-minutes: 32
         steps:
             - name: Checkout
               uses: actions/checkout@v5
 
-            - name: Setup iOS compiler cache
+            - name: Identify native toolchain
               id: ios-toolchain
-              uses: ./.github/actions/ios-build-cache
+              run: bash scripts/identify-ios-toolchain.sh
 
             - name: Setup Node
               uses: actions/setup-node@v6
@@ -449,11 +429,6 @@ jobs:
                       package-lock.json
                       example/package-lock.json
 
-            - name: Install dependencies
-              run: |
-                  npm ci
-                  npm --prefix example ci
-
             - name: Download release artifact
               uses: actions/download-artifact@v8
               with:
@@ -462,18 +437,22 @@ jobs:
 
             - name: Prepare iOS test host
               id: ios-test-host
+              timeout-minutes: 10
               uses: ./.github/actions/ios-test-host
               with:
                   xcode: ${{ steps.ios-toolchain.outputs.xcode }}
 
             - name: Run iOS unit tests
+              id: ios-tests
+              timeout-minutes: 18
               run: npm run test:ios -- -resultBundlePath test-results/ios/NativeEditorTests.xcresult
               env:
                   IOS_DESTINATION: ${{ steps.ios-test-host.outputs.destination }}
                   NATIVE_EDITOR_IOS_TEST_ACTION: test-without-building
 
             - name: Upload iOS test results
-              if: always()
+              if: ${{ !cancelled() && steps.ios-tests.outcome != 'skipped' }}
+              timeout-minutes: 2
               uses: actions/upload-artifact@v7
               with:
                   name: ios-security-test-results
@@ -482,6 +461,7 @@ jobs:
                   retention-days: 2
 
             - name: Validate iOS security behavior
+              timeout-minutes: 2
               run: npm run validate:security -- --release --behavior
               env:
                   SECURITY_BEHAVIOR_TARGETS: ios

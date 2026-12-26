@@ -22,16 +22,25 @@ runs:
           uses: actions/cache/restore@v5
           with:
               path: .ci/ios-tests/Build/Products
-              key: ios-test-host-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.xcode }}-${{ hashFiles('ios/**', 'ios-tests/**', 'scripts/tests/*.json', 'common/cpp/**', 'android/src/main/assets/editor-icons/**', 'ReactNativeProseEditor.podspec', 'src/specs/**', 'react-native.config.js', 'package.json', 'package-lock.json', 'example/package.json', 'example/package-lock.json', 'scripts/run-ios-tests.sh', 'scripts/require-native-artifacts.sh', '.github/actions/ios-test-host/**', '.github/actions/ios-build-cache/**') }}
+              # Hash the linked libraries, excluding the digest of the timestamped shipping archive.
+              key: ios-test-host-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.xcode }}-${{ hashFiles('ios/**', '!ios/EditorCore.xcframework/source-archive.sha256', 'ios-tests/**', 'scripts/tests/*.json', 'common/cpp/**', 'android/src/main/assets/editor-icons/**', 'ReactNativeProseEditor.podspec', 'src/specs/**', 'react-native.config.js', 'package.json', 'package-lock.json', 'example/package.json', 'example/package-lock.json', 'scripts/run-ios-tests.sh', 'scripts/require-native-artifacts.sh', '.github/actions/ios-test-host/**', '.github/actions/ios-build-cache/**') }}
 
         - name: Prepare iOS simulator
           id: ios-simulator
           shell: bash
           run: bash scripts/prepare-ios-simulator.sh
 
+        - name: Setup iOS compiler cache
+          if: steps.ios-test-build.outputs.cache-hit != 'true'
+          uses: ./.github/actions/ios-build-cache
+
         - name: Install iOS test dependencies
+          if: steps.ios-test-build.outputs.cache-hit != 'true'
           shell: bash
-          run: npm run install:ios-test-pods
+          run: |
+              npm ci
+              npm --prefix example ci
+              npm run install:ios-test-pods
 
         - name: Build iOS test host
           if: steps.ios-test-build.outputs.cache-hit != 'true'
@@ -40,6 +49,16 @@ runs:
           env:
               IOS_DESTINATION: ${{ steps.ios-simulator.outputs.destination }}
               NATIVE_EDITOR_IOS_TEST_ACTION: build-for-testing
+
+        - name: Locate XCTest run file
+          shell: bash
+          run: |
+              files=("$NATIVE_EDITOR_IOS_DERIVED_DATA"/Build/Products/NativeEditorTests_iphonesimulator*.xctestrun)
+              if [[ ${#files[@]} != 1 || ! -f "${files[0]}" ]]; then
+                  echo "Expected one simulator XCTest run file, found: ${files[*]}" >&2
+                  exit 1
+              fi
+              echo "NATIVE_EDITOR_IOS_XCTESTRUN=${files[0]}" >> "$GITHUB_ENV"
 
         - name: Save compiled iOS test host
           if: steps.ios-test-build.outputs.cache-hit != 'true'

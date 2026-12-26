@@ -1,15 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-mkdir -p test-results/ios
-
-xcodebuild -version
-runtimes="$(xcrun simctl list runtimes available)"
-device_types="$(xcrun simctl list devicetypes)"
 devices="$(xcrun simctl list devices available)"
-
-printf '%s\n' "$runtimes"
-printf '%s\n' "$device_types"
 
 simulator_id="$(
   printf '%s\n' "$devices" \
@@ -18,6 +10,7 @@ simulator_id="$(
 )"
 
 if [ -z "$simulator_id" ]; then
+  device_types="$(xcrun simctl list devicetypes)"
   device_type_identifier=""
   for preferred_name in \
     "iPhone 16" \
@@ -54,9 +47,6 @@ if [ -z "$simulator_id" ]; then
     xcrun simctl create "NativeEditor CI iPhone" "$device_type_identifier"
   )"
 fi
-
-xcrun simctl boot "$simulator_id" || true
-xcrun simctl bootstatus "$simulator_id" -b
 
 echo "Using simulator destination id=$simulator_id"
 echo "destination=id=$simulator_id" >> "$GITHUB_OUTPUT"

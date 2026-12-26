@@ -419,15 +419,15 @@ jobs:
     runs-on: macos-runner
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-    # Includes cold Rust/native builds, XCTest, and result collection.
-    timeout-minutes: 90
+    # Allow for cold Rust builds before the bounded host and test steps.
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Setup iOS compiler cache
+      - name: Identify native toolchain
         id: ios-toolchain
-        uses: ./.github/actions/ios-build-cache
+        run: bash scripts/identify-ios-toolchain.sh
 
       - name: Setup Node
         uses: actions/setup-node@v6
@@ -456,57 +456,33 @@ jobs:
           cache-workspace-crates: true
           key: ${{ github.job }}-${{ hashFiles('rust/editor-core/src/**', 'rust/editor-core/tests/**', 'rust/editor-core/benches/**') }}
 
-      - name: Install root dependencies
-        run: npm ci
-
-      - name: Restore iOS native outputs
-        id: native-build-cache
-        uses: actions/cache/restore@v5
-        with:
-          path: &ios-native-cache-paths |
-            rust/bindings
-            rust/ios
-            ios/Generated_editor_core.swift
-            ios/editor_coreFFI
-            ios/EditorCore.xcframework
-          key: ci-native-ios-v1-${{ runner.os }}-${{ runner.arch }}-rust-1.95.0-${{ steps.ios-toolchain.outputs.xcode }}-${{ hashFiles('rust/editor-core/src/**', 'rust/editor-core/*.toml', 'rust/editor-core/Cargo.lock', 'rust/editor-core/build.rs', 'rust/editor-core/.cargo/**', 'rust/vendor/**', 'rust/*.sh', 'rust/*.py', '.cargo/**', 'rust/.cargo/**', 'rust/bindings/**', 'ios/Generated_editor_core.swift', 'ios/editor_coreFFI/**') }}
-
-      # The test host links EditorCore.xcframework, which is a build output
-      # rather than a tracked file.
-      - name: Build editor-core for iOS
-        if: steps.native-build-cache.outputs.cache-hit != 'true'
-        run: npm run build:rust:ios
-
       - name: Validate iOS native stripping
         run: bash scripts/tests/validate-native-stripping.sh ios
 
-      - name: Verify generated bindings are current
-        run: git diff --exit-code -- rust/bindings ios/Generated_editor_core.swift ios/editor_coreFFI
-
-      - name: Save iOS native outputs
-        if: steps.native-build-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
+      - name: Prepare iOS native outputs
+        timeout-minutes: 15
+        uses: ./.github/actions/ios-native
         with:
-          path: *ios-native-cache-paths
-          key: ${{ steps.native-build-cache.outputs.cache-primary-key }}
-
-      - name: Install example dependencies
-        run: npm --prefix example ci
+          xcode: ${{ steps.ios-toolchain.outputs.xcode }}
 
       - name: Prepare iOS test host
         id: ios-test-host
+        timeout-minutes: 10
         uses: ./.github/actions/ios-test-host
         with:
           xcode: ${{ steps.ios-toolchain.outputs.xcode }}
 
       - name: Run iOS unit tests
+        id: ios-tests
+        timeout-minutes: 18
         run: npm run test:ios -- -resultBundlePath test-results/ios/NativeEditorTests.xcresult
         env:
           IOS_DESTINATION: ${{ steps.ios-test-host.outputs.destination }}
           NATIVE_EDITOR_IOS_TEST_ACTION: test-without-building
 
       - name: Upload iOS test results
-        if: always()
+        if: ${{ !cancelled() && steps.ios-tests.outcome != 'skipped' }}
+        timeout-minutes: 2
         uses: actions/upload-artifact@v7
         with:
           name: ios-test-results
