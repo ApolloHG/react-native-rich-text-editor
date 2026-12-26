@@ -44,7 +44,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/apollohg/react-native-rich-text-editor.git",
+    "url": "git+https://github.com/ApolloHG/react-native-rich-text-editor.git",
     "directory": "packages/code-highlighting"
   }
 }
