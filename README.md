@@ -8,7 +8,7 @@ A native rich text editor for React Native on iOS and Android, with a built-in f
 
 Requires Expo 52+, React Native 0.76+, and React 18+. Android and the read-only viewer require the New Architecture.
 
-Use an Expo development build or a [bare React Native app with Expo Modules](https://github.com/apollohg/react-native-rich-text-editor/wiki/Installation). Expo Go cannot load the native editor.
+Use an Expo development build or a [bare React Native app with Expo Modules](https://ahg.dev/docs/react-native-rich-text-editor/installation/). Expo Go cannot load the native editor.
 
 ```sh
 npm install @apollohg/react-native-rich-text-editor
@@ -64,11 +64,11 @@ The editor links explicit `https://` and `http://` URLs when you finish typing w
 
 Detection accepts dotted ASCII hostnames and IPv4 addresses. It skips existing links, code, bare domains, email addresses, URLs with embedded credentials, and tokens over 4,096 bytes. A custom schema needs a link mark with an `href` attribute. Detection never opens or fetches a URL. Your app still controls which destinations users can open.
 
-## Learn more
+## Documentation
 
-- [Getting started](https://github.com/apollohg/react-native-rich-text-editor/wiki/Getting-Started) · [Saving content](https://github.com/apollohg/react-native-rich-text-editor/wiki/Content-and-State) · [Read-only viewer](https://github.com/apollohg/react-native-rich-text-editor/wiki/Viewer)
-- [Styling](https://github.com/apollohg/react-native-rich-text-editor/wiki/Styling) · [Toolbar setup](https://github.com/apollohg/react-native-rich-text-editor/wiki/Toolbar-Setup) · [Advanced usage](https://github.com/apollohg/react-native-rich-text-editor/wiki/Advanced-Usage)
-- [Full documentation](https://github.com/apollohg/react-native-rich-text-editor/wiki) · [Example app](./example) · [Development](https://github.com/apollohg/react-native-rich-text-editor/wiki/Development-Workflow) · [Changelog](./CHANGELOG.md)
+- [Quickstart](https://ahg.dev/docs/react-native-rich-text-editor/) · [Save and reopen notes](https://ahg.dev/docs/react-native-rich-text-editor/saving/) · [Display a note](https://ahg.dev/docs/react-native-rich-text-editor/viewer/)
+- [Styling](https://ahg.dev/docs/react-native-rich-text-editor/guides/styling/) · [Toolbar](https://ahg.dev/docs/react-native-rich-text-editor/guides/toolbar/) · [Extensions](https://ahg.dev/docs/react-native-rich-text-editor/extensions/addons/) · [Collaboration](https://ahg.dev/docs/react-native-rich-text-editor/advanced/collaboration/)
+- [API reference](https://ahg.dev/docs/react-native-rich-text-editor/api/) · [Example app](./example) · [Development](https://ahg.dev/docs/react-native-rich-text-editor/project/development/) · [Changelog](./CHANGELOG.md)
 
 ## License
 
