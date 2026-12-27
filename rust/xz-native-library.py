@@ -1,14 +1,23 @@
 #!/usr/bin/env python3
 import lzma
+from pathlib import Path
 import shutil
 import sys
 
 DICTIONARY_BYTES = 16 * 1024 * 1024
-FILTERS = [{"id": lzma.FILTER_LZMA2, "preset": 9 | lzma.PRESET_EXTREME, "dict_size": DICTIONARY_BYTES}]
+LZMA2 = {"id": lzma.FILTER_LZMA2, "preset": 9 | lzma.PRESET_EXTREME, "dict_size": DICTIONARY_BYTES}
+BRANCH_FILTERS = {
+    "armeabi-v7a": lzma.FILTER_ARMTHUMB,
+    "x86": lzma.FILTER_X86,
+    "x86_64": lzma.FILTER_X86,
+}
 
 
 def compress(source_path, target_path):
-    with open(source_path, "rb") as source, lzma.open(target_path, "wb", check=lzma.CHECK_CRC64, filters=FILTERS) as target:
+    # XZ normalizes relative branch addresses before compression and reverses this during extraction.
+    branch_filter = BRANCH_FILTERS.get(Path(source_path).parent.name)
+    filters = [{"id": branch_filter}, LZMA2] if branch_filter is not None else [LZMA2]
+    with open(source_path, "rb") as source, lzma.open(target_path, "wb", check=lzma.CHECK_CRC64, filters=filters) as target:
         shutil.copyfileobj(source, target)
 
 
