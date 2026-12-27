@@ -361,6 +361,7 @@ internal class ViewerImagePipeline(
         }
 
     fun updateVisibleRect(visible: Rect, attachments: List<ViewerImageAttachment>) {
+        if (attachments.isEmpty() && synchronized(lock) { requested.isEmpty() }) return
         val prefetched = if (visible.isEmpty) {
             Rect()
         } else {

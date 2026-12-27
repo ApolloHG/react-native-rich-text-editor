@@ -104,7 +104,11 @@ internal fun EditorEditText.prepareForExternalInteractionMutation(): Boolean =
 internal fun EditorEditText.publishClipboard(payload: EditorClipboardPayload): Boolean {
     return try {
         val clip = EditorClipboard.create(payload)
-        val testWriter = onSetPrimaryClipForTesting
+        val testWriter = if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+            onSetPrimaryClipForTesting
+        } else {
+            null
+        }
         if (testWriter != null) {
             testWriter(clip)
         } else {
@@ -195,7 +199,8 @@ internal fun EditorEditText.handlePaste(plainTextOnly: Boolean) {
     val payload = EditorClipboard.read(clip, context)
     if (payload.fragment == null && payload.html == null && payload.text.isNullOrEmpty()) return
 
-    if (payload.fragment == null && payload.html == null &&
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION &&
+        payload.fragment == null && payload.html == null &&
         (onInsertTextInRustForTesting != null || onReplaceTextInRustForTesting != null)
     ) {
         payload.text?.let(::pastePlainText)
@@ -265,7 +270,7 @@ internal fun EditorEditText.handleCut() {
     if (!publishEngineClipboard(driver)) return
 
     val localSelection = currentScalarSelection() ?: return
-    if (onDeleteRangeInRustForTesting != null) {
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION && onDeleteRangeInRustForTesting != null) {
         deleteRangeInRust(
             minOf(localSelection.first, localSelection.second),
             maxOf(localSelection.first, localSelection.second)

@@ -51,9 +51,6 @@ extension EditorTextView: NSTextStorageDelegate {
             return
         }
 
-        let authorizedPreview = preview(lastAuthorizedText)
-        let storagePreview = preview(currentText)
-
         reconciliationCount += 1
 
         Self.reconciliationLog.warning(
@@ -66,9 +63,7 @@ extension EditorTextView: NSTextStorageDelegate {
             storageLen: \(currentText.count), \
             selection: \(self.selectionSummary(), privacy: .public), \
             interceptedDepth: \(self.interceptedInputDepth), \
-            composing: \(self.isComposing), \
-            authorizedPreview: \(authorizedPreview, privacy: .public), \
-            storagePreview: \(storagePreview, privacy: .public))
+            composing: \(self.isComposing))
             """
         )
 

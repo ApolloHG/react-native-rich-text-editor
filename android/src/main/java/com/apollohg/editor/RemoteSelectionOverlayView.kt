@@ -15,6 +15,7 @@ import com.apollohg.editor.tables.EditorTableIndex
 import com.apollohg.editor.tables.resolveEditorCellSelection
 import com.apollohg.editor.viewer.RemoteTableCellSelection
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 data class RemoteSelectionFrame(val editorId: String, val documentRevision: String) {
@@ -59,7 +60,7 @@ data class RemoteSelectionDecoration(
             if (json.isNullOrBlank()) return emptyList()
             val array = try {
                 JSONArray(json)
-            } catch (_: Throwable) {
+            } catch (_: JSONException) {
                 return emptyList()
             }
             val fallbackColor = resolveFallbackColor(context)
@@ -70,7 +71,7 @@ data class RemoteSelectionDecoration(
                     val clientId = canonicalV2U64(item.opt("clientId") as? String) ?: continue
                     val anchor = exactV2ScalarInt(item.opt("anchor") as? Number) ?: continue
                     val head = exactV2ScalarInt(item.opt("head") as? Number) ?: continue
-                    val color = parseColor(item.optString("color", ""), fallbackColor)
+                    val color = parseColor(item.optString("color", "")) ?: fallbackColor
                     val resolvedAt = RemoteSelectionFrame.fromJson(item.optJSONObject("resolvedAt"))
                     if (item.has("resolvedAt") && resolvedAt == null) continue
                     add(
@@ -89,12 +90,6 @@ data class RemoteSelectionDecoration(
                     )
                 }
             }
-        }
-
-        private fun parseColor(raw: String, fallbackColor: Int): Int = try {
-            Color.parseColor(raw)
-        } catch (_: Throwable) {
-            fallbackColor
         }
 
         private fun resolveFallbackColor(context: Context): Int {

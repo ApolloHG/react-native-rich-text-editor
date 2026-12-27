@@ -26,6 +26,36 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class PreparedProseViewerManagerUnitsTest {
     @Test
+    fun `frame checks reuse immutable requests until props revisions or viewport change`() {
+        var viewportHeight = 480
+        val revisions = PreparedProseViewerManager.FabricStateRevisions(
+            0,
+            0,
+            1,
+            tableGeometryPolicy = TableGeometryPolicy.INITIAL
+        )
+        val state = PreparedProseViewerManager.ViewState(
+            source = "first",
+            revisions = revisions,
+            viewportHeight = { viewportHeight }
+        )
+        val initial = requireNotNull(state.requestOrNull())
+        assertSame("Repeated frames must reuse the source digest", initial, state.requestOrNull())
+        state.source = "second"
+        val replacement = requireNotNull(state.requestOrNull())
+        assertTrue(initial.generationIdentity != replacement.generationIdentity)
+        state.revisions = revisions.copy(nativeFontRevision = 1)
+        val resized = requireNotNull(state.requestOrNull())
+        assertTrue(replacement.generationIdentity != resized.generationIdentity)
+        viewportHeight *= 2
+        val rotated = requireNotNull(state.requestOrNull())
+        assertEquals(viewportHeight, rotated.tableMeasurementViewportHeightPx)
+        assertTrue(resized.generationIdentity != rotated.generationIdentity)
+        state.release()
+        assertNull(state.requestOrNull())
+    }
+
+    @Test
     fun `geometry revisions retain stale policy and invalidate on font change`() {
         val state = PreparedProseViewerManager.ViewState(createStateMap = { JavaOnlyMap() })
         val publications = mutableListOf<com.facebook.react.bridge.WritableMap>()

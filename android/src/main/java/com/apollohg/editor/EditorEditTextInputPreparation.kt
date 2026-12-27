@@ -34,7 +34,9 @@ internal fun EditorEditText.prepareExternalUpdateWithResultImpl(): ExternalEdito
 }
 
 internal fun EditorEditText.prepareExternalUpdateInternal(): ExternalEditorUpdatePreparation {
-    if (blockExternalEditorUpdatePreparationForTesting) {
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION &&
+        blockExternalEditorUpdatePreparationForTesting
+    ) {
         return ExternalEditorUpdatePreparation(ready = false, adoptedUpdateJSON = null)
     }
     if (discardTransientInputForDestroyedEditorIfNeeded()) {
@@ -58,7 +60,9 @@ internal fun EditorEditText.prepareExternalUpdateInternal(): ExternalEditorUpdat
 
 internal fun EditorEditText.prepareForExternalEditorCommandImpl(): CommandPreparation {
     if (isTableCellInput) return CommandPreparation(ready = false, updateJSON = null)
-    if (blockExternalEditorCommandPreparationForTesting) {
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION &&
+        blockExternalEditorCommandPreparationForTesting
+    ) {
         return CommandPreparation(ready = false, updateJSON = null)
     }
     val previousAuthorizedText = lastAuthorizedText

@@ -131,7 +131,7 @@ extension EditorTextView {
     }
 
     func blockquoteStripeDrawPassesForTesting() -> [[CGRect]] {
-        editorLayoutManager.blockquoteStripeDrawPassesForTesting
+        editorLayoutManager.blockquoteStripeDrawPassesForTesting ?? []
     }
 
     func resetCodeBlockDrawPassesForTesting() {
@@ -139,7 +139,7 @@ extension EditorTextView {
     }
 
     func codeBlockDrawPassesForTesting() -> [[CGRect]] {
-        editorLayoutManager.codeBlockDrawPassesForTesting
+        editorLayoutManager.codeBlockDrawPassesForTesting ?? []
     }
 
     @discardableResult
@@ -173,17 +173,8 @@ extension EditorTextView {
         measuredAutoGrowHeight(forWidth: width)
     }
 
-    func preview(_ text: String, limit: Int = 32) -> String {
-        let normalized = text.replacingOccurrences(of: "\n", with: "\\n")
-        if normalized.count <= limit {
-            return normalized
-        }
-        return "\(normalized.prefix(limit))…"
-    }
-
     func textSnapshotSummary() -> String {
-        let text = textStorage.string
-        return "len=\(text.count) preview=\"\(preview(text))\""
+        "utf16Len=\(textStorage.length)"
     }
 
     func selectionSummary() -> String {

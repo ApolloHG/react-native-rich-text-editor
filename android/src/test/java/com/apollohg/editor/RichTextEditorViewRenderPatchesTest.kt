@@ -671,6 +671,35 @@ internal class RichTextEditorViewRenderPatchesTest : RichTextEditorViewTestFixtu
     }
 
     @Test
+    fun `selection updates validate each editable version before reusing authorized text`() {
+        val editor = EditorEditText(RuntimeEnvironment.getApplication()).apply {
+            captureApplyUpdateTraceForTesting = true
+        }
+        val blocks = JSONArray().put(paragraphRenderBlock("Alpha"))
+        val update = renderUpdateJson(blocks)
+        editor.applyUpdateJSON(update, notifyListener = false)
+        val buffer = editor.text as EditorEditable
+        editor.runWithTransientInputMutationGuard {
+            buffer.replace(0, buffer.length, "Alpha")
+            true
+        }
+        editor.applyUpdateJSON(update, notifyListener = false)
+        assertTrue(editor.lastApplyUpdateTrace()?.skippedRender == true)
+        assertEquals(
+            "An unchanged editable must remain verified across selection-only updates",
+            buffer.contentVersion,
+            editor.verifiedAuthorizedContentVersion
+        )
+        editor.runWithTransientInputMutationGuard {
+            buffer.replace(0, buffer.length, "Bravo")
+            true
+        }
+        editor.applyUpdateJSON(update, notifyListener = false)
+        assertFalse(editor.lastApplyUpdateTrace()?.skippedRender == true)
+        assertEquals("Alpha", editor.text.toString())
+    }
+
+    @Test
     fun `appearance change forces full render for an empty render patch`() {
         val editText = EditorEditText(RuntimeEnvironment.getApplication())
         val blocks = JSONArray().put(paragraphRenderBlock("Alpha"))

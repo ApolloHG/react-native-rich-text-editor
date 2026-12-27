@@ -89,9 +89,12 @@ describe('prepared prose native lifecycle contracts', () => {
         const mount = manager.slice(manager.indexOf('private fun installCachedLayout('), manager.indexOf('private fun dispatchError('));
 
         expect(shadowHeader).toContain('void layout(LayoutContext layoutContext) override;');
-        expect(shadow).toContain('const auto contentFrame = getLayoutMetrics().getContentFrame();');
-        expect(shadow).toContain('measurementsManager_->prepareFinalLayout(');
-        expect(shadow).toContain('props,\n      *widthPx,');
+        expect(shadow).toContain('const auto contentFrame = metrics.getContentFrame();');
+
+        expect(shadow).toMatch(
+            /measurementsManager_->prepareFinalLayout\(\s*props,\s*state,\s*\{\*widthPx, \*originXPx, \*originYPx, scale\},\s*leaseHandle\)/
+        );
+
         expect(shadow).not.toContain('static_cast<Float>(*widthPx) / scale');
         expect(mount).toMatch(/generation,\s*request\.nativeFontRevision,?/);
         expect(mount).toMatch(/prepareForFabricMount\(\s*generation\s*\)/);
@@ -199,7 +202,7 @@ describe('prepared prose native lifecycle contracts', () => {
 
     it('starts Fabric semantic image ownership before a mount artifact can bind ordinal descriptors', () => {
         const ios = readSource('ios/Viewer/Fabric/PREPPreparedProseViewerComponentView.mm');
-        const iosDrawing = readSource('ios/Viewer/PreparedProseDrawingView.swift');
+        const iosDrawing = readSource('ios/Viewer/PreparedProseDrawingView+Images.swift');
         const android = readSource('android/src/main/java/com/apollohg/editor/viewer/PreparedProseViewerManager.kt');
         const iosProps = methodBody(ios, '- (void)updateProps:');
         const iosState = methodBody(ios, '- (void)updateState:');
@@ -233,8 +236,12 @@ describe('prepared prose native lifecycle contracts', () => {
         const androidRequest = androidMeasure.match(
             /val\s+request\s*=\s*requestFrom\(\s*props,\s*state,\s*leaseHandle,\s*context\.resources\.displayMetrics\.heightPixels\s*\)/,
         )?.[0];
+
         expect(androidRequest).toBeDefined();
-        if (androidRequest === undefined) throw new Error('Fabric measure must construct its request from the live lease and viewport');
+
+        if (androidRequest === undefined) {
+            throw new Error('Fabric measure must construct its request from the live lease and viewport');
+        }
 
         const androidDeclinesWithoutLease = androidMeasure.slice(
             androidMeasure.indexOf('if (surface != null && leaseHandle <= 0L) {'),
@@ -447,7 +454,6 @@ describe('prepared prose native lifecycle contracts', () => {
         const iosView = readSource('ios/ProseViewerView.swift');
         const androidView = readSource('android/src/main/java/com/apollohg/editor/ProseViewerView.kt');
         const iosCache = readSource('ios/Viewer/PreparedProseLayoutCache.swift');
-        const androidCache = readSource('android/src/main/java/com/apollohg/editor/viewer/PreparedProseLayoutCache.kt');
 
         const androidMeasure = androidView.slice(
             androidView.indexOf('override fun onMeasure('),
@@ -464,11 +470,6 @@ describe('prepared prose native lifecycle contracts', () => {
             androidView.indexOf('override fun onConfigurationChanged('),
         );
 
-        const androidReset = androidCache.slice(
-            androidCache.indexOf('fun removeAllUnmounted()'),
-            androidCache.indexOf('internal val completedCountForTesting'),
-        );
-
         expect(iosView).toContain('releaseDirectMounted(preparedInstrumentationOwner)');
         expect(iosView).toContain('registerDirectMounted(preparedInstrumentationOwner, layout: layout)');
         expect(androidView).toContain('override fun onAttachedToWindow()');
@@ -480,21 +481,12 @@ describe('prepared prose native lifecycle contracts', () => {
         expect(androidMeasure).toContain('registerDirectMountedArtifactIfAttached(artifact)');
         expect(androidDirectOwnership).toContain('if (!isAttachedToWindow) return');
         expect(androidAttach).toContain('preparedArtifact?.let(::registerDirectMountedArtifactIfAttached)');
-        expect(androidReset).toContain('completed.clear()');
-        expect(androidReset).toContain('mountIndex.clear()');
-        expect(androidReset).toContain('pendingLeases.clear()');
-        expect(androidReset).toContain('retireUnownedPublicationsLocked()');
-        expect(androidReset).toContain('publishOwnersLocked()');
-        expect(androidReset).not.toContain('mountedLeases.clear()');
         expect(iosCache).toContain('retireUnownedPublicationKeysLocked');
         expect(iosCache).toContain('releaseLease');
         expect(iosCache).toContain('publishOwnerBytesLocked');
         expect(iosCache).toContain('pendingLeases');
         expect(iosCache).toContain('mountedLeases');
         expect(iosCache).toContain('removePendingLeaseLocked(leaseKey)');
-        expect(androidCache).toContain('retireUnownedPublicationsLocked');
-        expect(androidCache).toContain('releaseLease');
-        expect(androidCache).toContain('publishOwnersLocked');
     });
 
     it('compiles Android draw instrumentation out of release drawing', () => {

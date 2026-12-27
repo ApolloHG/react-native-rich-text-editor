@@ -710,7 +710,7 @@ class EditorTextView: UITextView, UIGestureRecognizerDelegate, UITextDragDelegat
 
         guard let scalarPos = currentLogicalScalarSelection()?.head else { return }
         Self.inputLog.debug(
-            "[insertText] text=\(self.preview(text), privacy: .public) scalarPos=\(scalarPos) selection=\(self.selectionSummary(), privacy: .public) textState=\(self.textSnapshotSummary(), privacy: .public)"
+            "[insertText] textUTF16Length=\(text.utf16.count) scalarPos=\(scalarPos) selection=\(self.selectionSummary(), privacy: .public) textState=\(self.textSnapshotSummary(), privacy: .public)"
         )
 
         if let selectedRange = selectedTextRange, !selectedRange.isEmpty {
@@ -940,7 +940,7 @@ class EditorTextView: UITextView, UIGestureRecognizerDelegate, UITextDragDelegat
             )
         let replacementText = preservesAcceptedSpace ? text + " " : text
         Self.inputLog.debug(
-            "[replace] text=\(self.preview(replacementText), privacy: .public) scalarRange=\(scalarRange.from)-\(scalarRange.to) selection=\(self.selectionSummary(), privacy: .public) textState=\(self.textSnapshotSummary(), privacy: .public)"
+            "[replace] textUTF16Length=\(replacementText.utf16.count) scalarRange=\(scalarRange.from)-\(scalarRange.to) selection=\(self.selectionSummary(), privacy: .public) textState=\(self.textSnapshotSummary(), privacy: .public)"
         )
 
         performInterceptedInput {
@@ -1000,7 +1000,7 @@ class EditorTextView: UITextView, UIGestureRecognizerDelegate, UITextDragDelegat
         }
         isComposing = markedText != nil || markedTextReplacementScalarRange != nil
         Self.inputLog.debug(
-            "[setMarkedText] marked=\(self.preview(markedText ?? ""), privacy: .public) nsRange=\(selectedRange.location),\(selectedRange.length) selection=\(self.selectionSummary(), privacy: .public)"
+            "[setMarkedText] markedUTF16Length=\(markedText?.utf16.count ?? 0) nsRange=\(selectedRange.location),\(selectedRange.length) selection=\(self.selectionSummary(), privacy: .public)"
         )
         if markedText == nil {
             // Some keyboard paths finalize composition by clearing marked text
@@ -1040,7 +1040,7 @@ class EditorTextView: UITextView, UIGestureRecognizerDelegate, UITextDragDelegat
 
         if let composed = composedText, !composed.isEmpty {
             Self.inputLog.debug(
-                "[unmarkText] composed=\(self.preview(composed), privacy: .public) replacement=\(self.previewMarkedTextReplacementRange(replacementRange), privacy: .public) selection=\(self.selectionSummary(), privacy: .public)"
+                "[unmarkText] composedUTF16Length=\(composed.utf16.count) replacement=\(self.previewMarkedTextReplacementRange(replacementRange), privacy: .public) selection=\(self.selectionSummary(), privacy: .public)"
             )
             _ = commitMarkedText(composed, replacementRange: replacementRange)
         } else if shouldCommitMarkedText(composedText, replacementRange: replacementRange) {

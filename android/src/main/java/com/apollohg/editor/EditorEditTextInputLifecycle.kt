@@ -1,6 +1,7 @@
 package com.apollohg.editor
 
 import android.content.Context
+import android.text.TextUtils
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.InputMethodManager
 
@@ -165,12 +166,9 @@ internal fun EditorEditText.discardTransientNativeInputForReadOnly() {
 }
 
 internal fun EditorEditText.refreshInputConnectionAfterExternalTextReplacementIfNeeded(
-    enabled: Boolean,
     previousVisibleText: String
 ) {
-    if (!enabled || !hasFocus()) return
-    val currentVisibleText = text?.toString().orEmpty()
-    if (currentVisibleText == previousVisibleText) return
+    if (!hasFocus() || TextUtils.equals(text ?: "", previousVisibleText)) return
     clearInputStateForExternalReplacementPreservingConnection()
     restartInputForEditor("externalUpdate")
 }

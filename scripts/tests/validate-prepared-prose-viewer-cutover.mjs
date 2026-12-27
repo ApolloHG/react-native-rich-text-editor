@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -193,9 +193,13 @@ assert.doesNotMatch(
     /s\.module_name\s*=\s*'react_renderer_components_PreparedProseViewer'/,
     'Fabric header_dir must not leak into the pod public Swift module identity',
 );
-assert.match(
-    viewerPodspec,
-    /s\.private_header_files\s*=\s*\[\s*'ios\/Fabric\/NativeEditorFocusHostComponentView\.h',\s*'ios\/Viewer\/Fabric\/PREPPreparedProseViewerComponentView\.h',\s*'common\/cpp\/react\/renderer\/components\/PreparedProseViewer\/\*\*\/\*\.h',\s*\]/,
+const privateHeaders = viewerPodspec.match(/s\.private_header_files\s*=\s*\[([^\]]+)\]/)?.[1] ?? '';
+const fabricHeaders = ['ios/Fabric', 'ios/Viewer/Fabric'].flatMap(directory =>
+    readdirSync(resolve(root, directory)).filter(name => name.endsWith('.h')).map(name => directory + '/' + name),
+);
+assert.deepEqual(
+    Array.from(privateHeaders.matchAll(/'([^']+)'/g), match => match[1]).sort(),
+    [...fabricHeaders, 'common/cpp/react/renderer/components/PreparedProseViewer/**/*.h'].sort(),
     'all Fabric implementation headers must remain private to the pod implementation',
 );
 assert.match(viewerPodspec, /s\.source_files\s*=\s*\['ios\/\*\.swift', 'ios\/Fabric\/\*\.\{h,mm\}', 'ios\/Viewer\/\*\*\/\*\.\{swift,h,mm\}', 'ios\/Tables\/\*\*\/\*\.swift', 'common\/cpp\/\*\*\/\*\.\{h,cpp\}'\]/);
@@ -236,13 +240,18 @@ const androidFinalLayout = androidMeasurements.slice(
 );
 assert.match(
     androidFinalLayout,
-    /const auto width = static_cast<jfloat>\(contentWidthPx\) \/ pointScaleFactor;/,
+    /const auto width = static_cast<jfloat>\(layout\.contentWidthPx\) \/ layout\.pointScaleFactor;/,
     'final Android layout must convert physical pixels to DIP before FabricUIManager scales them',
 );
 assert.match(
+    androidMeasurements,
+    /stateMap\.get\(\),\s*finalLayout \? width : 0,\s*width,/,
+    'Fabric must use equal DIP constraints only for final layout',
+);
+assert.match(
     androidFinalLayout,
-    /stateMap\.get\(\),\s*width,\s*width,/,
-    'both final Fabric width constraints must use DIP',
+    /measureFabric\(contextContainer_, props, state, width, leaseHandle, &layout\)/,
+    'final layout must use the exact physical origin and the converted DIP width',
 );
 assert.match(
     measurementsManagerHeader,

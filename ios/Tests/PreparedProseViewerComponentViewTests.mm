@@ -2,6 +2,7 @@
 
 #import "../Viewer/Fabric/PREPPreparedProseViewerComponentView.h"
 #import "PreparedProseViewerFabricEventHarness.h"
+#include <react/renderer/components/PreparedProseViewer/PreparedProseViewerState.h>
 #import <react/renderer/components/ReactNativeProseEditorSpec/Props.h>
 
 using namespace facebook::react;
@@ -32,6 +33,22 @@ static NSString *const TagConfigJSON =
 @end
 
 @implementation PreparedProseViewerComponentViewTests
+
+- (void)testRecyclingInvalidatesEveryMeasurementSnapshotOfOnlyThatLease
+{
+    PreparedProseViewerState state;
+    state.leaseHandle = PressLeaseHandle;
+    XCTAssertEqual(state.activeLeaseHandle(), 0u);
+    state.leaseLifecycle = std::make_shared<PreparedProseViewerLeaseLifecycle>();
+    const auto delayed = state;
+    XCTAssertEqual(delayed.activeLeaseHandle(), PressLeaseHandle);
+
+    state.leaseLifecycle->deactivate();
+    state.leaseHandle += 1;
+    state.leaseLifecycle = std::make_shared<PreparedProseViewerLeaseLifecycle>();
+    XCTAssertEqual(delayed.activeLeaseHandle(), 0u);
+    XCTAssertEqual(state.activeLeaseHandle(), PressLeaseHandle + 1);
+}
 
 - (void)testPropUpdatesOnFreshAndRecycledViewer
 {

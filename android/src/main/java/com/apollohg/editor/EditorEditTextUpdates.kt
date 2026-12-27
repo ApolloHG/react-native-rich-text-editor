@@ -85,12 +85,18 @@ internal fun EditorEditText.applyUpdateJSONImpl(
             refreshInputConnectionForExternalUpdate
         ) == true
     }
-    throwOnNextApplyUpdateForTesting?.let { error ->
-        throwOnNextApplyUpdateForTesting = null
-        throw error
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+        throwOnNextApplyUpdateForTesting?.let { error ->
+            throwOnNextApplyUpdateForTesting = null
+            throw error
+        }
     }
-    val totalStartedAt = System.nanoTime()
-    val previousVisibleText = text?.toString().orEmpty()
+    val totalStartedAt = updateTraceNanos()
+    val previousVisibleText = if (refreshInputConnectionForExternalUpdate) {
+        text?.toString().orEmpty()
+    } else {
+        null
+    }
     val parseStartedAt = totalStartedAt
     val update = try {
         (v2Driver as? EditorV2Adapter).readOnlyParsedUpdate(updateJSON)
@@ -112,9 +118,9 @@ internal fun EditorEditText.applyUpdateJSONImpl(
         }
     }
     if (!tableSensitiveUpdate) advanceDeferred()
-    val parseNanos = System.nanoTime() - parseStartedAt
+    val parseNanos = updateTraceNanos() - parseStartedAt
 
-    val resolveRenderBlocksStartedAt = System.nanoTime()
+    val resolveRenderBlocksStartedAt = updateTraceNanos()
     val updateDocumentVersion = canonicalV2U64(update.opt("documentVersion") as? String)
     val renderElements = update.optJSONArray("renderElements")
     val renderBlocks = update.optJSONArray("renderBlocks")
@@ -140,7 +146,7 @@ internal fun EditorEditText.applyUpdateJSONImpl(
         !authorizedVisibleTextNeedsRebuild &&
         resolvedRenderBlocks != null &&
         currentRenderBlocks?.let(resolvedRenderBlocks::contentEquals) == true &&
-        text?.toString() == lastAuthorizedText &&
+        isCurrentTextAuthorizedForEditor() &&
         lastAppliedRenderAppearanceRevision == renderAppearanceRevision
     val prebuiltRootRender = if (hasRootTable && !shouldSkipRender) {
         val blocks = resolvedRenderBlocks ?: return false
@@ -174,7 +180,7 @@ internal fun EditorEditText.applyUpdateJSONImpl(
         null
     }
     if (tableSensitiveUpdate) advanceDeferred()
-    val resolveRenderBlocksNanos = System.nanoTime() - resolveRenderBlocksStartedAt
+    val resolveRenderBlocksNanos = updateTraceNanos() - resolveRenderBlocksStartedAt
     if (
         renderBlocks == null &&
         renderElements == null &&
@@ -235,7 +241,7 @@ internal fun EditorEditText.applyUpdateJSONImpl(
         buildRenderNanos = patchTrace?.buildRenderNanos ?: 0L
         applyRenderNanos = patchTrace?.applyRenderNanos ?: 0L
     } else {
-        val buildStartedAt = System.nanoTime()
+        val buildStartedAt = updateTraceNanos()
         val fullSpannable = if (prebuiltRootRender != null) {
             prebuiltRootRender
         } else if (resolvedRenderBlocks != null) {
@@ -264,13 +270,13 @@ internal fun EditorEditText.applyUpdateJSONImpl(
             }
             return false
         }
-        buildRenderNanos = System.nanoTime() - buildStartedAt
+        buildRenderNanos = updateTraceNanos() - buildStartedAt
         retainCurrentRenderBlocks(
             resolvedRenderBlocks,
             updateDocumentVersion,
             needFullApply = false
         )
-        val applyStartedAt = System.nanoTime()
+        val applyStartedAt = updateTraceNanos()
         val optimisticText = pendingOptimisticRenderText
         val canReuseOptimisticVisibleText =
             optimisticText != null &&
@@ -287,7 +293,7 @@ internal fun EditorEditText.applyUpdateJSONImpl(
             )
         }
         pendingOptimisticRenderText = null
-        applyRenderNanos = System.nanoTime() - applyStartedAt
+        applyRenderNanos = updateTraceNanos() - applyStartedAt
         lastAppliedRenderAppearanceRevision = renderAppearanceRevision
     }
 
@@ -302,7 +308,7 @@ internal fun EditorEditText.applyUpdateJSONImpl(
     rootTableSelectionInputBlocked = authoritativeCellSelectionActive ||
         (nextRootMap != null && rootInputWasBlocked)
 
-    val selectionStartedAt = System.nanoTime()
+    val selectionStartedAt = updateTraceNanos()
     val selection = update.optJSONObject("selection")
     if (selection != null) {
         applySelectionFromJSON(
@@ -315,9 +321,9 @@ internal fun EditorEditText.applyUpdateJSONImpl(
     }
     lastAppliedDocumentVersion = updateDocumentVersion
     authorizedVisibleTextNeedsRebuild = false
-    val selectionNanos = System.nanoTime() - selectionStartedAt
+    val selectionNanos = updateTraceNanos() - selectionStartedAt
 
-    val postApplyStartedAt = System.nanoTime()
+    val postApplyStartedAt = updateTraceNanos()
     if (notifyListener) {
         editorListener?.onEditorUpdate(updateJSON)
     }
@@ -331,13 +337,12 @@ internal fun EditorEditText.applyUpdateJSONImpl(
     } else {
         preserveScrollPosition(previousScrollX, previousScrollY)
     }
-    refreshInputConnectionAfterExternalTextReplacementIfNeeded(
-        enabled = refreshInputConnectionForExternalUpdate,
-        previousVisibleText = previousVisibleText
-    )
-    val postApplyNanos = System.nanoTime() - postApplyStartedAt
+    if (previousVisibleText != null) {
+        refreshInputConnectionAfterExternalTextReplacementIfNeeded(previousVisibleText)
+    }
+    val postApplyNanos = updateTraceNanos() - postApplyStartedAt
 
-    val totalNanos = System.nanoTime() - totalStartedAt
+    val totalNanos = updateTraceNanos() - totalStartedAt
     recordImeTraceForTesting("applyUpdateJSON") {
         "notify=$notifyListener skippedRender=$shouldSkipRender " +
             "attemptedPatch=${renderPatch != null} jsonLength=${updateJSON.length} " +
@@ -354,7 +359,7 @@ internal fun EditorEditText.applyUpdateJSONImpl(
             )} postUs=${nanosToMicros(postApplyNanos)} totalUs=${nanosToMicros(totalNanos)}"
     }
 
-    if (captureApplyUpdateTraceForTesting) {
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION && captureApplyUpdateTraceForTesting) {
         lastApplyUpdateTraceForTesting = ApplyUpdateTrace(
             attemptedPatch = renderPatch != null,
             usedPatch = appliedPatch,

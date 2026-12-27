@@ -2,6 +2,22 @@ import ExpoModulesCore
 import XCTest
 
 extension RichTextEditorViewTests {
+    func testOrdinaryDrawsDoNotRetainDecorationHistoryOrLogText() {
+        let editorId = makeV2Editor()
+        defer { destroyV2Editor(id: editorId) }
+        let textView = EditorTextView(frame: CGRect(x: 0, y: 0, width: 240, height: 220))
+        let content = "private draft"
+        textView.bindEditor(id: editorId, initialHTML: "<blockquote><p>\(content)</p></blockquote><pre>code</pre>")
+        textView.layoutIfNeeded()
+        XCTAssertTrue(textView.text.contains(content))
+        XCTAssertFalse(textView.textSnapshotSummary().contains(content))
+        for _ in 0..<3 {
+            forceDraw(textView)
+        }
+        XCTAssertTrue(textView.blockquoteStripeDrawPassesForTesting().isEmpty)
+        XCTAssertTrue(textView.codeBlockDrawPassesForTesting().isEmpty)
+    }
+
     func testBlockquoteStripeRectStaysStableAcrossReturnDrivenLayoutPasses() {
         let editorId = makeV2Editor()
         defer { destroyV2Editor(id: editorId) }

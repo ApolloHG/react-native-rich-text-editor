@@ -27,10 +27,11 @@ internal fun EditorEditText.applyRustUpdateJSONForTestingImpl(updateJSON: String
 }
 
 internal fun EditorEditText.recordImeTraceForTestingImpl(event: String, details: String = "") {
-    if (imeTraceForTesting.size >= IME_TRACE_LIMIT_FOR_TESTING) {
-        imeTraceForTesting.removeFirst()
+    val trace = imeTraceForTesting ?: return
+    if (trace.size >= IME_TRACE_LIMIT_FOR_TESTING) {
+        trace.removeFirst()
     }
-    imeTraceForTesting.addLast(
+    trace.addLast(
         if (details.isEmpty()) event else "$event:$details"
     )
     if (imeTraceLogging) {
@@ -72,12 +73,21 @@ internal fun EditorEditText.recordImeTraceForTestingImpl(event: String, details:
 }
 
 internal fun EditorEditText.clearImeTraceForTestingImpl() {
-    imeTraceForTesting.clear()
+    imeTraceForTesting?.clear()
     imeTraceSequence = 0L
     lastImeTraceUptimeMs = 0L
 }
 
 internal fun EditorEditText.imeTraceSnapshotForTestingImpl(): List<String> =
-    imeTraceForTesting.toList()
+    imeTraceForTesting?.toList().orEmpty()
+
+internal fun EditorEditText.updateTraceNanos(): Long =
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION &&
+        (captureApplyUpdateTraceForTesting || imeTraceRecording)
+    ) {
+        System.nanoTime()
+    } else {
+        0L
+    }
 
 internal fun EditorEditText.nanosToMicros(nanos: Long): Long = nanos / 1_000L

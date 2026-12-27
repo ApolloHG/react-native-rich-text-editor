@@ -507,6 +507,21 @@ internal class RichTextEditorViewCaretGeometryTest : RichTextEditorViewTestFixtu
     }
 
     @Test
+    fun `remote selection uses CSS trailing alpha for both short and long colors`() {
+        val selections = RemoteSelectionDecoration.fromJson(
+            RuntimeEnvironment.getApplication(),
+            """
+            [
+              {"clientId":"1","anchor":1,"head":2,"color":"#f098"},
+              {"clientId":"2","anchor":1,"head":2,"color":"#ff009988"}
+            ]
+            """.trimIndent()
+        )
+        val expected = Color.argb(0x88, 0xff, 0, 0x99)
+        assertEquals(listOf(expected, expected), selections.map { it.color })
+    }
+
+    @Test
     fun `remote selection json parsing tolerates invalid colors`() {
         val context = RuntimeEnvironment.getApplication()
 

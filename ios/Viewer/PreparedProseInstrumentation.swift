@@ -197,17 +197,17 @@ enum PreparedProseInstrumentation {
     }
 
     static func beginBenchmark() {
-        #if DEBUG
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
             lock.lock(); enabled = true; resetLocked(); lock.unlock()
         #endif
     }
     static func reset() {
-        #if DEBUG
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
             lock.lock(); resetLocked(); lock.unlock()
         #endif
     }
     static func beginPhase(_ value: TraversalPhase, preservingDisplayLinkBaseline: Bool = false) {
-        #if DEBUG
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
             lock.lock()
             guard enabled else { lock.unlock(); return }
             phase = value; completedPhases.remove(value)
@@ -218,7 +218,7 @@ enum PreparedProseInstrumentation {
         #endif
     }
     static func transitionPhase(_ value: TraversalPhase) {
-        #if DEBUG
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
             lock.lock()
             guard enabled else { lock.unlock(); return }
             if let phase { completedPhases.insert(phase); viewerWorkSpans[phase] = [] }
@@ -227,7 +227,7 @@ enum PreparedProseInstrumentation {
         #endif
     }
     static func endPhase() {
-        #if DEBUG
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
             lock.lock()
             if let phase { completedPhases.insert(phase); viewerWorkSpans[phase] = [] }
             phase = nil; previousDisplayTimestampNanos = 0; previousMonotonicNanos = 0
@@ -238,7 +238,7 @@ enum PreparedProseInstrumentation {
     static func endTraversal() { endPhase() }
 
     static func displayLinkDidTick(_ displayLink: CADisplayLink) {
-        #if DEBUG
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
             recordDisplayLinkTick(
                 callbackTimestampNanos: timeIntervalNanos(displayLink.timestamp),
                 observedMonotonicNanos: DispatchTime.now().uptimeNanoseconds,
@@ -254,7 +254,7 @@ enum PreparedProseInstrumentation {
         callbackDurationNanos: UInt64,
         targetLeadNanos: Int64
     ) {
-        #if DEBUG
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
             lock.lock(); defer { lock.unlock() }
             guard enabled, let phase else { return }
             mutate(phase) { sample in
@@ -308,7 +308,7 @@ enum PreparedProseInstrumentation {
     }
 
     static func recordViewerWork(startNanos: UInt64, endNanos: UInt64, kind: ViewerWorkKind) {
-        #if DEBUG
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
             guard startNanos < endNanos else { return }
             lock.lock(); defer { lock.unlock() }
             guard enabled, let phase else { return }
@@ -316,19 +316,19 @@ enum PreparedProseInstrumentation {
         #endif
     }
     static func snapshotCache() -> CacheSnapshot {
-        #if DEBUG
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
             lock.lock(); defer { lock.unlock() }; return cacheSnapshot
         #else
             return CacheSnapshot()
         #endif
     }
     static func capturePreResetSnapshot() {
-        #if DEBUG
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
             lock.lock(); if enabled { preResetSnapshot = cacheSnapshot }; lock.unlock()
         #endif
     }
     static func capturePostResetSnapshot() {
-        #if DEBUG
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
             lock.lock(); if enabled { postResetSnapshot = cacheSnapshot }; lock.unlock()
         #endif
     }
@@ -339,7 +339,7 @@ enum PreparedProseInstrumentation {
     }
 
     static func phaseCounters() -> PhaseCounters {
-        #if DEBUG
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
             lock.lock(); defer { lock.unlock() }
             guard let phase else { return PhaseCounters() }
             let value = samples[phase] ?? PhaseSamples()
@@ -357,7 +357,7 @@ enum PreparedProseInstrumentation {
         cache: CacheSnapshot,
         counters: PhaseCounters
     ) {
-        #if DEBUG
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
             lock.lock(); defer { lock.unlock() }
             guard enabled else { return }
             windowEvidence.append(
@@ -376,7 +376,7 @@ enum PreparedProseInstrumentation {
         #endif
     }
     static func cacheUpdated(unmountedBytes: Int? = nil, unmountedResidentCount: Int? = nil, compiledBytes: Int? = nil, compiledResidentCount: Int? = nil) {
-        #if DEBUG
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
             lock.lock(); defer { lock.unlock() }
             guard enabled else { return }
             if let unmountedBytes { cacheSnapshot.unmountedCurrentBytes = max(0, unmountedBytes); cacheSnapshot.unmountedHighWaterBytes = max(cacheSnapshot.unmountedHighWaterBytes, cacheSnapshot.unmountedCurrentBytes) }
@@ -387,7 +387,7 @@ enum PreparedProseInstrumentation {
     }
 
     static func exportJSON() -> String {
-        #if DEBUG
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
             lock.lock()
             let exportedPhases = [TraversalPhase.cold, .warm, .imagesDisabled]
             let completedSamples = Dictionary(uniqueKeysWithValues: exportedPhases.map { ($0.rawValue, samples[$0] ?? PhaseSamples()) })
@@ -406,7 +406,7 @@ enum PreparedProseInstrumentation {
 
     @inline(__always) static func now() -> UInt64 {
         if tableWorkObserverForTesting != nil || tableStageObserverForTesting != nil { return DispatchTime.now().uptimeNanoseconds }
-        #if DEBUG
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
             lock.lock(); let active = enabled; lock.unlock(); return active ? DispatchTime.now().uptimeNanoseconds : 0
         #else
             return 0
@@ -421,22 +421,22 @@ enum PreparedProseInstrumentation {
     static func imageDecoded() { incrementImageCounter { $0.imageDecodeCount += 1 } }
     static func retained(_ owner: Owner, scope: String, bytes: Int) { }
     static func invalidated(_ reason: InvalidationReason) {
-        #if DEBUG
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
             lock.lock(); if enabled, let phase { mutate(phase) { samples in samples.invalidations[reason.rawValue, default: 0] += 1 } }; lock.unlock()
         #endif
     }
     static func duplicatePublication() {
-        #if DEBUG
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
             lock.lock(); if enabled { duplicatePublications += 1 }; lock.unlock()
         #endif
     }
     private static func record(_ start: UInt64, _ body: (TraversalPhase, UInt64, UInt64) -> Void) {
-        #if DEBUG
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
             guard start != 0 else { return }; lock.lock(); defer { lock.unlock() }; guard enabled, let phase else { return }; let end = DispatchTime.now().uptimeNanoseconds; body(phase, end - start, end)
         #endif
     }
     private static func incrementImageCounter(_ body: (inout PhaseSamples) -> Void) {
-        #if DEBUG
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
             lock.lock(); defer { lock.unlock() }; guard enabled, let phase else { return }; mutate(phase, body)
         #endif
     }

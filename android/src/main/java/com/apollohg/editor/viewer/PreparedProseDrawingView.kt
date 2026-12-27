@@ -25,6 +25,7 @@ import androidx.core.view.NestedScrollingChildHelper
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.apollohg.editor.AndroidApiCompat
+import com.apollohg.editor.BuildConfig
 import com.apollohg.editor.DecodedBitmapBudget
 import com.apollohg.editor.DecodedBitmapLease
 import com.apollohg.editor.tables.PreparedViewerTableCell
@@ -98,9 +99,12 @@ internal class PreparedProseDrawingView @JvmOverloads constructor(
         }
     }
 
-    private fun preparePresentedTableCells() {
-        if (preparesTableCellsBeforeDrawing) presentationSnapshot()
-    }
+    private fun preparePresentedTableCells(): ViewerTablePresentationSnapshot? =
+        if (preparesTableCellsBeforeDrawing && preparedLayout?.hasTableSurfaces == true) {
+            presentationSnapshot()
+        } else {
+            null
+        }
 
     internal var tableNodeRevision: ULong? = null
     internal var tableNodeChanges: com.apollohg.editor.tables.TableFrameChanges? = null
@@ -133,7 +137,9 @@ internal class PreparedProseDrawingView @JvmOverloads constructor(
     } else {
         null
     }
-    internal val nodeRecordsForTesting = mutableMapOf<String, Int>()
+    private val nodeRecords =
+        if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) mutableMapOf<String, Int>() else null
+    internal val nodeRecordsForTesting: Map<String, Int> get() = nodeRecords.orEmpty()
     private data class TableNodeState(
         val cell: Pair<String, Int>?,
         val window: Rect,
@@ -290,7 +296,7 @@ internal class PreparedProseDrawingView @JvmOverloads constructor(
     private var contentOriginYPx = 0
     private var drawnPresentationWindow: Rect? = null
     private val scrollChangedListener = ViewTreeObserver.OnScrollChangedListener {
-        preparePresentedTableCells()
+        refreshVisibleImages(preparePresentedTableCells())
         reconcileVirtualAccessibilityFocus()
         redrawIfVisibleRectLeftDrawnWindow()
         onTableGeometryChanged?.invoke()
@@ -352,7 +358,6 @@ internal class PreparedProseDrawingView @JvmOverloads constructor(
     fun putImageLease(id: String, lease: DecodedBitmapLease) {
         synchronized(imagePixelsLock) { imagePixels.put(id, lease) }?.close()
         tableNodeState = null
-        reportRetainedImagePixels()
         postInvalidate()
     }
 
@@ -361,7 +366,6 @@ internal class PreparedProseDrawingView @JvmOverloads constructor(
         if (released.isEmpty()) return
         released.forEach(DecodedBitmapLease::close)
         tableNodeState = null
-        reportRetainedImagePixels()
         postInvalidate()
     }
 
@@ -372,16 +376,7 @@ internal class PreparedProseDrawingView @JvmOverloads constructor(
         if (released.isEmpty()) return
         released.forEach(DecodedBitmapLease::close)
         tableNodeState = null
-        reportRetainedImagePixels()
         postInvalidate()
-    }
-
-    private fun reportRetainedImagePixels() {
-        PreparedProseInstrumentation.retained(
-            PreparedProseInstrumentation.Owner.IMAGE,
-            "drawing-${System.identityHashCode(this)}",
-            synchronized(imagePixelsLock) { retainedImagePixelsBytes(imagePixels) }
-        )
     }
 
     internal val tablePresentationRetainedBytesForTesting: Long
@@ -391,14 +386,6 @@ internal class PreparedProseDrawingView @JvmOverloads constructor(
             } else {
                 0L
             }
-
-    private fun reportRetainedTablePresentation() {
-        PreparedProseInstrumentation.retained(
-            PreparedProseInstrumentation.Owner.SIDECARS,
-            "table-presentation-${System.identityHashCode(this)}",
-            if (preparedLayout == null) 0L else tablePresentationRetainedBytesForTesting
-        )
-    }
 
     /**
      * Publishes a prepared artifact. Replacement owners suppress the transient
@@ -464,7 +451,6 @@ internal class PreparedProseDrawingView @JvmOverloads constructor(
         this.contentOriginXPx = contentOriginXPx
         this.contentOriginYPx = contentOriginYPx
         preparePresentedTableCells()
-        reportRetainedTablePresentation()
         if (announceAccessibilitySubtree) announceAccessibilitySubtreeChanged()
         invalidate()
     }
@@ -492,7 +478,6 @@ internal class PreparedProseDrawingView @JvmOverloads constructor(
     private fun tableOffsetChanged() {
         preparePresentedTableCells()
         tableNodeState = null
-        reportRetainedTablePresentation()
         clearVirtualAccessibilityFocus()
         onTableGeometryChanged?.invoke()
         announceAccessibilitySubtreeChanged()
@@ -513,6 +498,43 @@ internal class PreparedProseDrawingView @JvmOverloads constructor(
             tablePresentationOwner,
             presentationViewport()
         )
+    }
+
+    internal fun refreshVisibleImages(snapshot: ViewerTablePresentationSnapshot? = null) {
+        val artifact = preparedLayout ?: return
+        if (onVisibleImagesChanged == null || artifact.imageAttachments.isEmpty()) return
+        val viewport = presentationViewport() as? ViewerTablePresentationViewport.Known ?: return
+        notifyVisibleImages(artifact, viewport.rect, snapshot)
+    }
+
+    private fun notifyVisibleImages(
+        artifact: PreparedProseLayout,
+        visible: Rect,
+        snapshot: ViewerTablePresentationSnapshot?
+    ) {
+        val notify = onVisibleImagesChanged ?: return
+        if (visible.isEmpty) {
+            notify(visible, emptyList())
+        } else if (!artifact.hasTableSurfaces) {
+            notify(visible, artifact.imageAttachments)
+        } else {
+            val presentation = snapshot ?: presentationSnapshot() ?: return
+            notify(
+                visible,
+                presentation.images.mapNotNull { image ->
+                    val bounds = RectF(image.bounds)
+                    if (!bounds.intersect(image.clip) || bounds.isEmpty) return@mapNotNull null
+                    image.attachment.copy(
+                        bounds = Rect(
+                            bounds.left.toInt(),
+                            bounds.top.toInt(),
+                            bounds.right.toInt(),
+                            bounds.bottom.toInt()
+                        )
+                    )
+                }
+            )
+        }
     }
 
     internal fun presentedTableCells(): List<ViewerTablePresentedCell> =
@@ -965,26 +987,17 @@ internal class PreparedProseDrawingView @JvmOverloads constructor(
                     tablePresentationOwner,
                     presentationViewport
                 )
-                onMountedTableCellsDrawnForTesting?.invoke(snapshot.mountedCells.size)
-                onVisibleImagesChanged?.invoke(
+                if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+                    onMountedTableCellsDrawnForTesting?.invoke(snapshot.mountedCells.size)
+                }
+                notifyVisibleImages(
+                    artifact,
                     if (presentationViewport is ViewerTablePresentationViewport.Known) {
                         presentationViewport.rect
                     } else {
                         paintClip
                     },
-
-                    snapshot.images.mapNotNull { image ->
-                        val bounds = RectF(image.bounds)
-                        if (!bounds.intersect(image.clip) || bounds.isEmpty) return@mapNotNull null
-                        image.attachment.copy(
-                            bounds = Rect(
-                                bounds.left.toInt(),
-                                bounds.top.toInt(),
-                                bounds.right.toInt(),
-                                bounds.bottom.toInt()
-                            )
-                        )
-                    }
+                    snapshot
                 )
                 if (usesEditAnchoredNodes &&
                     android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q &&
@@ -1075,7 +1088,9 @@ internal class PreparedProseDrawingView @JvmOverloads constructor(
         visible.filter { it.layout !== activeCellContent }.forEach { presented ->
             drawPresented(canvas, presented, snapshot) {
                 val attachment = attachmentsByBlock[presented.block]
-                if (presented.layout !== artifact && it.kind == PreparedProseFragmentKind.TEXT) {
+                if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION &&
+                    presented.layout !== artifact && it.kind == PreparedProseFragmentKind.TEXT
+                ) {
                     onTableRichFragmentDrawnForTesting?.invoke()
                 }
                 drawForeground(canvas, it, attachment)
@@ -1147,7 +1162,9 @@ internal class PreparedProseDrawingView @JvmOverloads constructor(
         } finally {
             node.endRecording()
         }
-        nodeRecordsForTesting[name] = nodeRecordsForTesting.getOrDefault(name, 0) + 1
+        if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+            nodeRecords?.let { it[name] = it.getOrDefault(name, 0) + 1 }
+        }
     }
 
     @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.Q)
@@ -1285,7 +1302,6 @@ internal class PreparedProseDrawingView @JvmOverloads constructor(
                 )
         }
         for (node in tableNodes) if (node.hasDisplayList()) canvas.drawRenderNode(node)
-        reportRetainedTablePresentation()
     }
 
     private fun fillTableCell(canvas: Canvas, cell: ViewerTablePresentedCell, color: Int) {
@@ -1377,7 +1393,11 @@ internal class PreparedProseDrawingView @JvmOverloads constructor(
     }
 
     private fun drawTableChromeBorders(canvas: Canvas, cells: List<ViewerTablePresentedCell>) {
-        cells.forEach { onTableChromeDrawnForTesting?.invoke(it.sourceIndex) }
+        if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+            onTableChromeDrawnForTesting?.let { observe ->
+                cells.forEach { observe(it.sourceIndex) }
+            }
+        }
         for (surfaceCells in cells.groupBy { it.surface }.values) {
             var index = 0
             while (index < surfaceCells.size) {
@@ -1640,12 +1660,17 @@ internal class PreparedProseDrawingView @JvmOverloads constructor(
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        preparePresentedTableCells()
+        refreshVisibleImages(preparePresentedTableCells())
         reconcileVirtualAccessibilityFocus()
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE) {
+            refreshVisibleImages()
+        } else {
+            onVisibleImagesChanged?.invoke(Rect(), emptyList())
+        }
         reconcileVirtualAccessibilityFocus()
     }
 

@@ -12,9 +12,11 @@ private const val UPDATE_SELECTION_KEY = "selection"
 internal fun EditorEditText.insertTextInRust(text: String, atScalarPos: Int) {
     if (!hasLiveEditor()) return
     val globalPos = inputScalar(atScalarPos) ?: return
-    onInsertTextInRustForTesting?.let { callback ->
-        callback(text, globalPos)
-        return
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+        onInsertTextInRustForTesting?.let { callback ->
+            callback(text, globalPos)
+            return
+        }
     }
     if (!canDispatchTableCellMutation()) return
     v2Driver?.let { driver ->
@@ -94,9 +96,11 @@ internal fun EditorEditText.replaceTextRangeInRust(
 ): Boolean {
     if (!hasLiveEditor()) return false
     val globalRange = inputScalarRange(scalarFrom, scalarTo) ?: return false
-    onReplaceTextInRustForTesting?.let { callback ->
-        callback(globalRange.first, globalRange.second, text)
-        return true
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+        onReplaceTextInRustForTesting?.let { callback ->
+            callback(globalRange.first, globalRange.second, text)
+            return true
+        }
     }
     if (!canDispatchTableCellMutation()) return false
     val update = v2Driver?.replaceTextRange(globalRange.first, globalRange.second, text)
@@ -282,7 +286,7 @@ internal fun EditorEditText.applyRequestedScalarSelection(requested: Pair<Int, I
     if (driver != null) {
         if (!canDispatchTableCellMutation()) return
         syncRequestedSelection(driver, globalSelection)
-    } else {
+    } else if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
         onSetSelectionScalarInRustForTesting?.invoke(globalSelection.first, globalSelection.second)
     }
     val currentText = text?.toString().orEmpty()
@@ -327,9 +331,11 @@ internal fun EditorEditText.deleteRangeInRust(scalarFrom: Int, scalarTo: Int) {
     if (!hasLiveEditor()) return
     if (scalarFrom >= scalarTo) return
     val globalRange = inputScalarRange(scalarFrom, scalarTo) ?: return
-    onDeleteRangeInRustForTesting?.let { callback ->
-        callback(globalRange.first, globalRange.second)
-        return
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+        onDeleteRangeInRustForTesting?.let { callback ->
+            callback(globalRange.first, globalRange.second)
+            return
+        }
     }
     if (!canDispatchTableCellMutation()) return
     v2Driver?.let { driver ->
@@ -345,9 +351,11 @@ internal fun EditorEditText.deleteBackwardAtSelectionScalarInRust(
     if (!hasLiveEditor()) return
     if (!canDeleteBackwardAtLocalSelection(scalarAnchor, scalarHead)) return
     val globalSelection = inputScalarSelection(scalarAnchor, scalarHead) ?: return
-    onDeleteBackwardAtSelectionScalarInRustForTesting?.let { callback ->
-        callback(globalSelection.first, globalSelection.second)
-        return
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+        onDeleteBackwardAtSelectionScalarInRustForTesting?.let { callback ->
+            callback(globalSelection.first, globalSelection.second)
+            return
+        }
     }
     if (!canDispatchTableCellMutation()) return
     v2Driver?.let { driver ->
@@ -363,9 +371,11 @@ internal fun EditorEditText.toggleTaskItemCheckedAtSelectionScalarInRust(
 ) {
     if (!hasLiveEditor()) return
     val globalSelection = inputScalarSelection(scalarAnchor, scalarHead) ?: return
-    onToggleTaskItemCheckedAtSelectionScalarInRustForTesting?.let { callback ->
-        callback(globalSelection.first, globalSelection.second)
-        return
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+        onToggleTaskItemCheckedAtSelectionScalarInRustForTesting?.let { callback ->
+            callback(globalSelection.first, globalSelection.second)
+            return
+        }
     }
     if (!canDispatchTableCellMutation()) return
     v2Driver?.let { driver ->
@@ -399,9 +409,11 @@ internal fun EditorEditText.toggleTaskItemCheckedAtSelectionScalarInRust(
 internal fun EditorEditText.splitBlockInRust(atScalarPos: Int) {
     if (!hasLiveEditor()) return
     val globalPos = inputScalar(atScalarPos) ?: return
-    onSplitBlockInRustForTesting?.let { callback ->
-        callback(globalPos)
-        return
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+        onSplitBlockInRustForTesting?.let { callback ->
+            callback(globalPos)
+            return
+        }
     }
     if (!canDispatchTableCellMutation()) return
     v2Driver?.let { driver ->
@@ -417,9 +429,11 @@ internal fun EditorEditText.splitBlockInRust(atScalarPos: Int) {
 internal fun EditorEditText.deleteAndSplitInRust(scalarFrom: Int, scalarTo: Int) {
     if (!hasLiveEditor()) return
     val globalRange = inputScalarRange(scalarFrom, scalarTo) ?: return
-    onDeleteAndSplitScalarInRustForTesting?.let { callback ->
-        callback(globalRange.first, globalRange.second)
-        return
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+        onDeleteAndSplitScalarInRustForTesting?.let { callback ->
+            callback(globalRange.first, globalRange.second)
+            return
+        }
     }
     if (!canDispatchTableCellMutation()) return
     v2Driver?.let { driver ->
@@ -474,9 +488,11 @@ internal fun EditorEditText.preferredHardBreakNodeType(): String {
 internal fun EditorEditText.pasteHTML(html: String) {
     if (!hasLiveEditor()) return
     syncCurrentSelectionToRust()
-    onInsertContentHtmlInRustForTesting?.let { callback ->
-        callback(html)
-        return
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+        onInsertContentHtmlInRustForTesting?.let { callback ->
+            callback(html)
+            return
+        }
     }
     if (!canDispatchTableCellMutation()) return
     v2Driver?.let { driver ->

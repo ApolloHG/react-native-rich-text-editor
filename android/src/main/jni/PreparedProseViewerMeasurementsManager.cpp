@@ -1,12 +1,15 @@
 #include "reactnativeproseeditor.h"
 
+#include <android/log.h>
 #include <fbjni/fbjni.h>
+#include <folly/ScopeGuard.h>
 #include <folly/dynamic.h>
 #include <limits>
 #include <memory>
-#include <mutex>
+#include <stdexcept>
 #include <optional>
 #include <string>
+#include <utility>
 #include <react/jni/ReadableNativeMap.h>
 #include <react/renderer/core/conversions.h>
 
@@ -37,39 +40,27 @@ folly::dynamic toDynamic(const PreparedProseViewerProps& props) {
       ("fontEnvironmentRevision", props.fontEnvironmentRevision);
 }
 
-folly::dynamic toState(
-    uint64_t attachmentRevision,
-    uint64_t nativeFontRevision,
-    uint64_t tableGeometryRevision,
-    int32_t tableGeometryPolicy,
-    double nativeFontScale,
-    uint64_t leaseHandle) {
-  return folly::dynamic::object
-      ("attachmentRevision", static_cast<int64_t>(attachmentRevision))
-      ("nativeFontRevision", static_cast<int64_t>(nativeFontRevision))
-      ("tableGeometryRevision", static_cast<int64_t>(tableGeometryRevision))
-      ("tableGeometryPolicy", tableGeometryPolicy)
-      ("nativeFontScale", nativeFontScale)
-      ("leaseHandle", std::to_string(static_cast<int64_t>(leaseHandle)));
+auto readableMap(folly::dynamic data) {
+  const auto nativeMap = ReadableNativeMap::newObjectCxxArgs(std::move(data));
+  return make_local(reinterpret_cast<ReadableMap::javaobject>(nativeMap.get()));
 }
 
-// Each C++ state-family owns one bridge while it is live. Terminal callbacks
-// can run on the final C++ state release rather than a Java-created thread, so
-// this must retain a JNI global reference instead of the local class lookup
-// that created it. The bridge owns no state-family object, avoiding a cycle.
+void reportBridgeFailure(const char* operation, const char* cause) noexcept {
+  if (facebook::jni::Environment::isGlobalJvmAvailable()) {
+    // Java exception messages can contain document content.
+    __android_log_print(ANDROID_LOG_ERROR, "PreparedProseViewer",
+                        "%s failed (%s)", operation, cause);
+  }
+}
+
 class AndroidLeaseLifecycleBridge final {
  public:
   static AndroidLeaseLifecycleBridge& processLifetime() {
     // Intentionally process-lifetime: VM teardown can occur from an
     // unattached native thread, where destroying a JNI global is unsafe.
-    static std::mutex mutex;
-    static AndroidLeaseLifecycleBridge* bridge = nullptr;
-    std::lock_guard<std::mutex> lock(mutex);
-    if (!bridge) {
-      bridge = new AndroidLeaseLifecycleBridge(
-          facebook::jni::make_global(facebook::jni::findClassStatic(
-              "com/apollohg/editor/viewer/FabricLeaseHandleBridge")));
-    }
+    static auto* const bridge = new AndroidLeaseLifecycleBridge(
+        facebook::jni::make_global(facebook::jni::findClassStatic(
+            "com/apollohg/editor/viewer/FabricLeaseHandleBridge")));
     return *bridge;
   }
 
@@ -114,8 +105,12 @@ class AndroidLeaseLifecycleBridge final {
         static_cast<jint>(contentOriginYPx));
   }
 
-  void endNativeMeasure() const {
-    endNativeMeasure_(bridgeClass_);
+  void endNativeMeasure() const noexcept {
+    try {
+      endNativeMeasure_(bridgeClass_);
+    } catch (const std::exception&) {
+      reportBridgeFailure("Clear measurement thread state", "JNI");
+    }
   }
 
  private:
@@ -127,222 +122,122 @@ class AndroidLeaseLifecycleBridge final {
   facebook::jni::JStaticMethod<void()> endNativeMeasure_;
 };
 
-} // namespace
-
-void PreparedProseMeasurementsManager::bindLeaseLifecycle(
-    SurfaceId surfaceId,
-    Tag componentTag,
-    uint64_t leaseHandle,
-    const std::shared_ptr<PreparedProseViewerLeaseLifecycle>& leaseLifecycle) const {
-  if (leaseHandle == 0 || !leaseLifecycle || !leaseLifecycle->isActive()) {
-    return;
-  }
-  // Yoga may run on a native worker rather than directly beneath a JNI entry
-  // point. ThreadScope gives the one-time class lookup an attached env and
-  // caches it for this native call without retaining the thread afterward.
-  if (!facebook::jni::Environment::isGlobalJvmAvailable()) {
-    return;
-  }
+template <typename Action>
+bool withAttachedBridge(const char* operation, Action&& action) noexcept {
+  if (!facebook::jni::Environment::isGlobalJvmAvailable()) return false;
   try {
     facebook::jni::ThreadScope threadScope;
-    auto& bridge = AndroidLeaseLifecycleBridge::processLifetime();
-    bridge.registerLease(surfaceId, componentTag, leaseHandle);
-    leaseLifecycle->bindTerminalCleanup([surfaceId, componentTag, leaseHandle] {
-      // The class global is intentionally process-lifetime. Runtime-unavailable
-      // paths no-op; they never reset or destroy it without an attached env.
-      try {
-        if (!facebook::jni::Environment::isGlobalJvmAvailable()) {
-          return;
-        }
-        facebook::jni::ThreadScope threadScope;
-        try {
-          AndroidLeaseLifecycleBridge::processLifetime().finalizeLease(
-              surfaceId, componentTag, leaseHandle);
-        } catch (...) {
-          // The Java registry may already be gone during runtime teardown.
-        }
-      } catch (...) {
-        // A failed attach means VM teardown is already underway. The process
-        // lifetime bridge is deliberately left untouched.
-      }
-    });
-  } catch (...) {
-    // Runtime teardown may race a Yoga worker before it has an attached env.
-    // Do not bind a terminal Java callback from a partially destroyed VM.
+    // Release local references and any JniException before detaching this worker.
+    try {
+      action(AndroidLeaseLifecycleBridge::processLifetime());
+      return true;
+    } catch (const facebook::jni::JniException&) {
+      reportBridgeFailure(operation, "Java exception");
+    } catch (const std::exception&) {
+      reportBridgeFailure(operation, "native exception");
+    }
+  } catch (const std::runtime_error&) {
+    reportBridgeFailure(operation, "thread attachment");
   }
+  return false;
+}
+
+Size measureFabric(
+    const std::shared_ptr<const ContextContainer>& contextContainer,
+    const PreparedProseViewerProps& props,
+    const PreparedProseViewerState& state,
+    Float width,
+    uint64_t leaseHandle,
+    const PreparedProseFinalLayout* finalLayout) {
+  Size size{};
+  const auto* operation = finalLayout ? "Prepare final layout" : "Measure";
+  withAttachedBridge(operation, [&](const AndroidLeaseLifecycleBridge& bridge) {
+    const auto& fabricUIManager =
+        contextContainer->at<jni::global_ref<jobject>>("FabricUIManager");
+    static const auto measure = facebook::jni::findClassStatic(
+        "com/facebook/react/fabric/FabricUIManager")
+        ->getMethod<jlong(
+            jint,
+            jstring,
+            ReadableMap::javaobject,
+            ReadableMap::javaobject,
+            ReadableMap::javaobject,
+            jfloat,
+            jfloat,
+            jfloat,
+            jfloat)>("measure");
+    auto stateDynamic = state.getDynamicForLease(leaseHandle);
+    folly::dynamic localData = folly::dynamic::object
+        ("surfaceId", static_cast<int64_t>(state.surfaceId))
+        ("componentTag", static_cast<int64_t>(state.componentTag))
+        ("leaseHandle", stateDynamic.at("leaseHandle"));
+    const auto localDataMap = readableMap(std::move(localData));
+    const auto propsMap = readableMap(toDynamic(props));
+    const auto stateMap = readableMap(std::move(stateDynamic));
+    const auto componentName = make_jstring("PreparedProseViewer");
+
+    const auto cleanup = folly::makeGuard([&bridge]() noexcept {
+      bridge.endNativeMeasure();
+    });
+    if (finalLayout) {
+      bridge.beginNativeFinalLayout(
+          leaseHandle, finalLayout->contentOriginXPx, finalLayout->contentOriginYPx);
+    } else {
+      bridge.beginNativeMeasure(leaseHandle);
+    }
+    const auto result = measure(
+        fabricUIManager,
+        state.surfaceId,
+        componentName.get(),
+        localDataMap.get(),
+        propsMap.get(),
+        stateMap.get(),
+        finalLayout ? width : 0,
+        width,
+        0,
+        std::numeric_limits<Float>::infinity());
+    if (!finalLayout) size = yogaMeassureToSize(result);
+  });
+  return size;
+}
+
+} // namespace
+
+uint64_t PreparedProseMeasurementsManager::bindLeaseLifecycle(
+    const PreparedProseViewerState& state) const {
+  const auto leaseHandle = state.activeLeaseHandle();
+  if (leaseHandle == 0) return 0;
+  const auto surfaceId = state.surfaceId;
+  const auto componentTag = state.componentTag;
+  const bool bound = withAttachedBridge("Register lease", [&](const auto& bridge) {
+    state.leaseLifecycle->bindTerminalCleanup([surfaceId, componentTag, leaseHandle] {
+      withAttachedBridge("Finalize lease", [&](const auto& terminalBridge) {
+        terminalBridge.finalizeLease(surfaceId, componentTag, leaseHandle);
+      });
+    });
+    bridge.registerLease(surfaceId, componentTag, leaseHandle);
+  });
+  return bound ? leaseHandle : 0;
 }
 
 Size PreparedProseMeasurementsManager::measure(
-    SurfaceId surfaceId,
-    Tag componentTag,
     const PreparedProseViewerProps& props,
+    const PreparedProseViewerState& state,
     Float effectiveWidth,
     Float /*pointScaleFactor*/,
-    uint64_t attachmentRevision,
-    uint64_t nativeFontRevision,
-    uint64_t tableGeometryRevision,
-    int32_t tableGeometryPolicy,
-    double nativeFontScale,
-    int32_t /*userInterfaceStyle*/,
-    int32_t /*accessibilityContrast*/,
-    uint64_t /*fontEnvironmentRevision*/,
-    uint64_t leaseHandle,
-    const std::shared_ptr<PreparedProseViewerLeaseLifecycle>& /*leaseLifecycle*/) const {
-  // Every object allocation, class lookup, and Java invocation below can run
-  // from a Yoga worker.  It must live in this one attached scope; binding the
-  // lifecycle above is insufficient because its scope has already ended.
-  if (!facebook::jni::Environment::isGlobalJvmAvailable()) {
-    return {};
-  }
-  try {
-    facebook::jni::ThreadScope threadScope;
-    const auto& fabricUIManager =
-        contextContainer_->at<jni::global_ref<jobject>>("FabricUIManager");
-    static auto measure = facebook::jni::findClassStatic(
-                              "com/facebook/react/fabric/FabricUIManager")
-                              ->getMethod<jlong(
-                                  jint,
-                                  jstring,
-                                  ReadableMap::javaobject,
-                                  ReadableMap::javaobject,
-                                  ReadableMap::javaobject,
-                                  jfloat,
-                                  jfloat,
-                                  jfloat,
-                                  jfloat)>("measure");
-    auto& leaseBridge = AndroidLeaseLifecycleBridge::processLifetime();
-    folly::dynamic localData = folly::dynamic::object
-        ("surfaceId", static_cast<int64_t>(surfaceId))
-        ("componentTag", static_cast<int64_t>(componentTag))
-        ("leaseHandle", std::to_string(static_cast<int64_t>(leaseHandle)));
-    auto propsDynamic = toDynamic(props);
-    auto stateDynamic = toState(
-        attachmentRevision,
-        nativeFontRevision,
-        tableGeometryRevision,
-        tableGeometryPolicy,
-        nativeFontScale,
-        leaseHandle);
-    const auto localDataNative = ReadableNativeMap::newObjectCxxArgs(localData);
-    const auto propsNative = ReadableNativeMap::newObjectCxxArgs(propsDynamic);
-    const auto stateNative = ReadableNativeMap::newObjectCxxArgs(stateDynamic);
-    const auto localDataMap = make_local(reinterpret_cast<ReadableMap::javaobject>(localDataNative.get()));
-    const auto propsMap = make_local(reinterpret_cast<ReadableMap::javaobject>(propsNative.get()));
-    const auto stateMap = make_local(reinterpret_cast<ReadableMap::javaobject>(stateNative.get()));
-    const auto componentName = make_jstring("PreparedProseViewer");
-    const auto width = effectiveWidth;
-    leaseBridge.beginNativeMeasure(leaseHandle);
-    try {
-      const auto result = yogaMeassureToSize(measure(
-          fabricUIManager,
-          surfaceId,
-          componentName.get(),
-          localDataMap.get(),
-          propsMap.get(),
-          stateMap.get(),
-          0,
-          width,
-          0,
-          std::numeric_limits<Float>::infinity()));
-      leaseBridge.endNativeMeasure();
-      return result;
-    } catch (...) {
-      // Still inside ThreadScope, so this is the only safe place to clear the
-      // Java thread-local handoff after FabricUIManager.measure throws.
-      leaseBridge.endNativeMeasure();
-      return {};
-    }
-  } catch (...) {
-    // JVM shutdown and failed attach are terminal for this synchronous Yoga
-    // pass.  Returning an empty size is safe; never use a potentially
-    // destroyed JNIEnv to try to balance the Java thread-local callback.
-    return {};
-  }
+    uint64_t leaseHandle) const {
+  return measureFabric(contextContainer_, props, state, effectiveWidth, leaseHandle, nullptr);
 }
 
 void PreparedProseMeasurementsManager::prepareFinalLayout(
-    SurfaceId surfaceId,
-    Tag componentTag,
     const PreparedProseViewerProps& props,
-    int32_t contentWidthPx,
-    int32_t contentOriginXPx,
-    int32_t contentOriginYPx,
-    Float pointScaleFactor,
-    uint64_t attachmentRevision,
-    uint64_t nativeFontRevision,
-    uint64_t tableGeometryRevision,
-    int32_t tableGeometryPolicy,
-    double nativeFontScale,
-    int32_t /*userInterfaceStyle*/,
-    int32_t /*accessibilityContrast*/,
-    uint64_t /*fontEnvironmentRevision*/,
-    uint64_t leaseHandle,
-    const std::shared_ptr<PreparedProseViewerLeaseLifecycle>& /*leaseLifecycle*/) const {
-  if (!facebook::jni::Environment::isGlobalJvmAvailable() ||
-      leaseHandle == 0) {
-    return;
-  }
-  try {
-    facebook::jni::ThreadScope threadScope;
-    const auto& fabricUIManager =
-        contextContainer_->at<jni::global_ref<jobject>>("FabricUIManager");
-    static auto measure = facebook::jni::findClassStatic(
-                              "com/facebook/react/fabric/FabricUIManager")
-                              ->getMethod<jlong(
-                                  jint,
-                                  jstring,
-                                  ReadableMap::javaobject,
-                                  ReadableMap::javaobject,
-                                  ReadableMap::javaobject,
-                                  jfloat,
-                                  jfloat,
-                                  jfloat,
-                                  jfloat)>("measure");
-    folly::dynamic localData = folly::dynamic::object
-        ("surfaceId", static_cast<int64_t>(surfaceId))
-        ("componentTag", static_cast<int64_t>(componentTag))
-        ("leaseHandle", std::to_string(static_cast<int64_t>(leaseHandle)));
-    auto propsDynamic = toDynamic(props);
-    auto stateDynamic = toState(
-        attachmentRevision,
-        nativeFontRevision,
-        tableGeometryRevision,
-        tableGeometryPolicy,
-        nativeFontScale,
-        leaseHandle);
-    const auto localDataNative = ReadableNativeMap::newObjectCxxArgs(localData);
-    const auto propsNative = ReadableNativeMap::newObjectCxxArgs(propsDynamic);
-    const auto stateNative = ReadableNativeMap::newObjectCxxArgs(stateDynamic);
-    const auto localDataMap = make_local(
-        reinterpret_cast<ReadableMap::javaobject>(localDataNative.get()));
-    const auto propsMap = make_local(
-        reinterpret_cast<ReadableMap::javaobject>(propsNative.get()));
-    const auto stateMap = make_local(
-        reinterpret_cast<ReadableMap::javaobject>(stateNative.get()));
-    const auto componentName = make_jstring("PreparedProseViewer");
-    // FabricUIManager converts DIP constraints to physical pixels.
-    const auto width = static_cast<jfloat>(contentWidthPx) / pointScaleFactor;
-    auto& leaseBridge = AndroidLeaseLifecycleBridge::processLifetime();
-    leaseBridge.beginNativeFinalLayout(
-        leaseHandle, contentOriginXPx, contentOriginYPx);
-    try {
-      measure(
-          fabricUIManager,
-          surfaceId,
-          componentName.get(),
-          localDataMap.get(),
-          propsMap.get(),
-          stateMap.get(),
-          width,
-          width,
-          0,
-          std::numeric_limits<Float>::infinity());
-      leaseBridge.endNativeMeasure();
-    } catch (...) {
-      leaseBridge.endNativeMeasure();
-    }
-  } catch (...) {
-  }
+    const PreparedProseViewerState& state,
+    const PreparedProseFinalLayout& layout,
+    uint64_t leaseHandle) const {
+  if (leaseHandle == 0) return;
+  // FabricUIManager scales both DIP constraints to physical pixels.
+  const auto width = static_cast<jfloat>(layout.contentWidthPx) / layout.pointScaleFactor;
+  measureFabric(contextContainer_, props, state, width, leaseHandle, &layout);
 }
 
 } // namespace facebook::react

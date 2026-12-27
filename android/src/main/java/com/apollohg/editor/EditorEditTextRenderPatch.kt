@@ -452,26 +452,26 @@ internal fun EditorEditText.applyRenderPatchIfPossible(
     preserveInputConnectionForExternalUpdate: Boolean,
     updatedRenderBlocks: ResolvedRenderBlocks
 ): PatchApplyTrace {
-    val eligibilityStartedAt = System.nanoTime()
+    val eligibilityStartedAt = updateTraceNanos()
     if (suppliedPatch.deleteCount == 0 && suppliedPatch.renderBlocks.length() == 0) {
-        return PatchApplyTrace(true, System.nanoTime() - eligibilityStartedAt, 0L, 0L)
+        return PatchApplyTrace(true, updateTraceNanos() - eligibilityStartedAt, 0L, 0L)
     }
     val patch = deriveVisualRenderPatch(updatedRenderBlocks) ?: suppliedPatch
     val content = text as? Spanned ?: return PatchApplyTrace(
         applied = false,
-        eligibilityNanos = System.nanoTime() - eligibilityStartedAt,
+        eligibilityNanos = updateTraceNanos() - eligibilityStartedAt,
         buildRenderNanos = 0L,
         applyRenderNanos = 0L
     )
     val metadata =
         retainedBlockMetadata(content, patch, updatedRenderBlocks) ?: return PatchApplyTrace(
             applied = false,
-            eligibilityNanos = System.nanoTime() - eligibilityStartedAt,
+            eligibilityNanos = updateTraceNanos() - eligibilityStartedAt,
             buildRenderNanos = 0L,
             applyRenderNanos = 0L
         )
     if (patch.deleteCount == 0 && patch.renderBlocks.length() == 0) {
-        val applyStartedAt = System.nanoTime()
+        val applyStartedAt = updateTraceNanos()
         val applied: Boolean
         isApplyingRustState = true
         beginBatchEdit()
@@ -487,15 +487,15 @@ internal fun EditorEditText.applyRenderPatchIfPossible(
         }
         return PatchApplyTrace(
             applied = applied,
-            eligibilityNanos = System.nanoTime() - eligibilityStartedAt,
+            eligibilityNanos = updateTraceNanos() - eligibilityStartedAt,
             buildRenderNanos = 0L,
-            applyRenderNanos = System.nanoTime() - applyStartedAt
+            applyRenderNanos = updateTraceNanos() - applyStartedAt
         )
     }
     if (!hasTopLevelChildMetadata(content)) {
         return PatchApplyTrace(
             applied = false,
-            eligibilityNanos = System.nanoTime() - eligibilityStartedAt,
+            eligibilityNanos = updateTraceNanos() - eligibilityStartedAt,
             buildRenderNanos = 0L,
             applyRenderNanos = 0L
         )
@@ -504,7 +504,7 @@ internal fun EditorEditText.applyRenderPatchIfPossible(
     val replaceRange = replacementRangeForRenderPatch(content, patch.startIndex, patch.deleteCount)
         ?: return PatchApplyTrace(
             applied = false,
-            eligibilityNanos = System.nanoTime() - eligibilityStartedAt,
+            eligibilityNanos = updateTraceNanos() - eligibilityStartedAt,
             buildRenderNanos = 0L,
             applyRenderNanos = 0L
         )
@@ -514,19 +514,19 @@ internal fun EditorEditText.applyRenderPatchIfPossible(
     ) {
         return PatchApplyTrace(
             applied = false,
-            eligibilityNanos = System.nanoTime() - eligibilityStartedAt,
+            eligibilityNanos = updateTraceNanos() - eligibilityStartedAt,
             buildRenderNanos = 0L,
             applyRenderNanos = 0L
         )
     }
-    val eligibilityNanos = System.nanoTime() - eligibilityStartedAt
+    val eligibilityNanos = updateTraceNanos() - eligibilityStartedAt
 
-    val buildStartedAt = System.nanoTime()
+    val buildStartedAt = updateTraceNanos()
     val patchedSpannable = buildPatchedSpannable(
         patch,
         includeTrailingInterBlockSeparator = replaceRange.endExclusive < content.length
     )
-    val buildRenderNanos = System.nanoTime() - buildStartedAt
+    val buildRenderNanos = updateTraceNanos() - buildStartedAt
     if (
         spannedContainsImageSpan(patchedSpannable) ||
         spannedContainsUnstableAtom(patchedSpannable)
@@ -539,7 +539,7 @@ internal fun EditorEditText.applyRenderPatchIfPossible(
         )
     }
 
-    val applyStartedAt = System.nanoTime()
+    val applyStartedAt = updateTraceNanos()
     val applied = applyRenderedSpannable(
         spannable = patchedSpannable,
         replaceRange = replaceRange,
@@ -553,6 +553,6 @@ internal fun EditorEditText.applyRenderPatchIfPossible(
         applied = applied,
         eligibilityNanos = eligibilityNanos,
         buildRenderNanos = buildRenderNanos,
-        applyRenderNanos = System.nanoTime() - applyStartedAt
+        applyRenderNanos = updateTraceNanos() - applyStartedAt
     )
 }

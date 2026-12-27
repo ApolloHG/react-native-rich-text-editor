@@ -11,7 +11,7 @@
 #include <react/renderer/components/PreparedProseViewer/PreparedProseViewerShadowNode.h>
 #include <react/renderer/components/PreparedProseViewer/PreparedProseViewerState.h>
 #include <react/renderer/components/ReactNativeProseEditorSpec/EventEmitters.h>
-#include <react/renderer/components/ReactNativeProseEditorSpec/Props.h>
+#include "PreparedProsePropsConversions.h"
 #include <react/renderer/core/ConcreteComponentDescriptor.h>
 
 #include <cmath>
@@ -24,24 +24,11 @@
 #include <string>
 
 using namespace facebook::react;
+using namespace facebook::react::preparedprose;
 
 namespace {
 
 std::atomic<uint64_t> NextViewerAtomPresentationSequence{0};
-
-NSString *StringFromStdString(const std::string &value) {
-  return [[NSString alloc] initWithBytes:value.data()
-                                  length:value.size()
-                                encoding:NSUTF8StringEncoding] ?: @"";
-}
-
-NSString *OptionalStringFromStdString(const std::optional<std::string> &value) {
-  return value ? StringFromStdString(*value) : nil;
-}
-
-NSString *SourceKind(const PreparedProseViewerProps &props) {
-  return props.sourceKind == PreparedProseViewerSourceKind::Html ? @"html" : @"json";
-}
 
 bool HasEquivalentGenerationProps(
     const PreparedProseViewerProps &left,
@@ -125,15 +112,6 @@ std::optional<long long> RoundedWidthPixels(CGFloat width, CGFloat scale) {
     return std::nullopt;
   }
   return static_cast<long long>(roundedWidth);
-}
-
-uint64_t FontEnvironmentRevision(const PreparedProseViewerProps &props) {
-  const double value = static_cast<double>(props.fontEnvironmentRevision);
-  const double largestConvertible = std::nextafter(
-      static_cast<double>(std::numeric_limits<uint64_t>::max()), 0.0);
-  return std::isfinite(value) && value > 0 && value <= largestConvertible
-      ? static_cast<uint64_t>(value)
-      : 0;
 }
 
 NSString *MeasurementIdentity(NSString *generation, CGFloat width, CGFloat scale, uint64_t leaseHandle) {

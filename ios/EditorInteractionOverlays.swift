@@ -58,9 +58,7 @@ struct RemoteSelectionDecoration {
                   clientId == "0" || clientId.first != "0",
                   UInt64(clientId) != nil,
                   let anchor = v2ExactUInt32(item["anchor"] as? NSNumber),
-                  let head = v2ExactUInt32(item["head"] as? NSNumber),
-                  let colorRaw = item["color"] as? String,
-                  let color = colorFromString(colorRaw)
+                  let head = v2ExactUInt32(item["head"] as? NSNumber)
             else {
                 return nil
             }
@@ -71,69 +69,13 @@ struct RemoteSelectionDecoration {
                 clientId: clientId,
                 anchor: anchor,
                 head: head,
-                color: color,
+                color: EditorTheme.color(from: item["color"]) ?? .systemBlue,
                 name: item["name"] as? String,
                 isFocused: (item["isFocused"] as? Bool) ?? false,
                 cellRectangle: RemoteCellRectangle.from(item["cellRectangle"]),
                 resolvedAt: resolvedAt
             )
         }
-    }
-
-    private static func colorFromString(_ raw: String) -> UIColor? {
-        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard value.hasPrefix("#") else { return nil }
-        let hex = String(value.dropFirst())
-
-        switch hex.count {
-        case 3:
-            let chars = Array(hex)
-            return UIColor(
-                red: component(String(repeating: String(chars[0]), count: 2)),
-                green: component(String(repeating: String(chars[1]), count: 2)),
-                blue: component(String(repeating: String(chars[2]), count: 2)),
-                alpha: 1
-            )
-        case 4:
-            let chars = Array(hex)
-            return UIColor(
-                red: component(String(repeating: String(chars[0]), count: 2)),
-                green: component(String(repeating: String(chars[1]), count: 2)),
-                blue: component(String(repeating: String(chars[2]), count: 2)),
-                alpha: component(String(repeating: String(chars[3]), count: 2))
-            )
-        case 6:
-            return UIColor(
-                red: component(String(hex.prefix(2))),
-                green: component(String(hex.dropFirst(2).prefix(2))),
-                blue: component(String(hex.dropFirst(4).prefix(2))),
-                alpha: 1
-            )
-        case 8:
-            return UIColor(
-                red: component(String(hex.prefix(2))),
-                green: component(String(hex.dropFirst(2).prefix(2))),
-                blue: component(String(hex.dropFirst(4).prefix(2))),
-                alpha: component(String(hex.dropFirst(6).prefix(2)))
-            )
-        default:
-            return nil
-        }
-    }
-
-    private static func component(_ hex: String) -> CGFloat {
-        CGFloat(Int(hex, radix: 16) ?? 0) / 255
-    }
-}
-
-private final class RemoteSelectionBadgeLabel: UILabel {
-    override func drawText(in rect: CGRect) {
-        super.drawText(in: rect.inset(by: UIEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)))
-    }
-
-    override var intrinsicContentSize: CGSize {
-        let size = super.intrinsicContentSize
-        return CGSize(width: size.width + 16, height: max(size.height + 8, 22))
     }
 }
 

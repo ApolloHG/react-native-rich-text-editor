@@ -55,6 +55,7 @@ internal class PreparedProseLayoutRegistry(
 
         /** Null means Yoga may prepare before the first component commit. */
         var permittedGenerationIdentity: String? = null
+        var prospectiveGeneration: FabricGenerationToken? = null
         var tableGeometry: FabricTableGeometry? = null
         var tableRemeasureGeneration: FabricGenerationToken? = null
     }
@@ -79,7 +80,8 @@ internal class PreparedProseLayoutRegistry(
         val contentOriginYPx: Int,
         val surface: FabricSurfaceToken,
         val leaseHandle: Long,
-        val fontScale: Float
+        val fontScale: Float,
+        val prospective: Boolean
     )
     private data class PreparedMountTicketMetadata(
         val revision: Long,
@@ -87,7 +89,8 @@ internal class PreparedProseLayoutRegistry(
         val contentWidthPx: Int,
         val contentOriginXPx: Int,
         val contentOriginYPx: Int,
-        val densityBits: Int
+        val densityBits: Int,
+        val prospective: Boolean
     )
     private val finalLayoutSpecs = mutableMapOf<FabricGenerationToken, FinalLayoutSpec>()
     private val preparedMountTickets =
@@ -105,12 +108,13 @@ internal class PreparedProseLayoutRegistry(
 
     fun compileDocument(request: ProseViewerRequest): ViewerDocument {
         val cacheKey = request.compiledCacheKey
-        synchronized(compilerLock) {
+        val fresh: CompletableFuture<Compilation>
+        val existing = synchronized(compilerLock) {
             compiled[cacheKey]?.let { return it }
             compilationFailures[cacheKey]?.let { throw it }
+            fresh = CompletableFuture()
+            compilationInFlight.putIfAbsent(cacheKey, fresh)
         }
-        val fresh = CompletableFuture<Compilation>()
-        val existing = compilationInFlight.putIfAbsent(cacheKey, fresh)
         if (existing != null) return existing.join().documentOrThrow()
         val compileStarted = PreparedProseInstrumentation.now()
         val result = try {
@@ -139,11 +143,6 @@ internal class PreparedProseLayoutRegistry(
                     compiled[cacheKey] = result.value
                     compiledRetainedBytes += result.value.retainedBytes
                     trimCompiledLocked()
-                    PreparedProseInstrumentation.retained(
-                        PreparedProseInstrumentation.Owner.COMPILED,
-                        "registry",
-                        compiledRetainedBytes
-                    )
                 }
 
                 is Compilation.Failure -> {
@@ -393,6 +392,16 @@ internal class PreparedProseLayoutRegistry(
         )
         val spec = synchronized(fabricLeaseLock) {
             check(finalLayoutRevision < Long.MAX_VALUE) { "Final layout revision space exhausted." }
+            val lease = activeLeaseFor(generation)?.takeIf { it.active.get() }
+            val prospective = lease != null && !isLeaseActive(generation, lease)
+            if (prospective) {
+                // Yoga can finish the next source before the same family commits its props.
+                lease?.prospectiveGeneration?.let { previous ->
+                    finalLayoutSpecs.remove(previous)
+                    preparedMountTickets.remove(previous)
+                }
+                lease?.prospectiveGeneration = generation
+            }
             FinalLayoutSpec(
                 ++finalLayoutRevision,
                 request,
@@ -402,9 +411,10 @@ internal class PreparedProseLayoutRegistry(
                 contentOriginYPx,
                 fabricSurface,
                 fabricLeaseHandle,
-                fontScale
+                fontScale,
+                prospective
             ).also {
-                if (isLeaseActiveLocked(generation)) finalLayoutSpecs[generation] = it
+                if (lease != null) finalLayoutSpecs[generation] = it
             }
         }
         return prepareFinalLayoutSpec(generation, spec)
@@ -439,13 +449,11 @@ internal class PreparedProseLayoutRegistry(
             spec.widthPx,
             spec.contentOriginXPx,
             spec.contentOriginYPx,
-            spec.density.toRawBits()
+            spec.density.toRawBits(),
+            spec.prospective
         )
         synchronized(fabricLeaseLock) {
-            if (
-                isLeaseActiveLocked(generation) &&
-                finalLayoutSpecs[generation] === spec
-            ) {
+            if (finalLayoutSpecs[generation] === spec) {
                 preparedMountTickets[generation] = metadata
             }
         }
@@ -469,7 +477,8 @@ internal class PreparedProseLayoutRegistry(
         val artifact = layoutCache.acquireForFabricMount(
             generation,
             metadata.contentWidthPx,
-            metadata.densityBits.toLong()
+            metadata.densityBits.toLong(),
+            allowCompletedFallback = metadata.prospective
         ) {
             synchronized(fabricLeaseLock) {
                 isLeaseActiveLocked(generation) && preparedMountTickets[generation] === metadata
@@ -579,9 +588,11 @@ internal class PreparedProseLayoutRegistry(
      */
     fun activateFabricGeneration(generation: FabricGenerationToken) {
         val owner = FabricLeaseOwner(generation.surface, generation.leaseHandle)
-        synchronized(fabricLeaseLock) {
+        val prospectiveRequest = synchronized(fabricLeaseLock) {
             val state = activeFabricLeases[owner] ?: return
             if (!state.active.get()) return
+            if (state.permittedGenerationIdentity == generation.generationIdentity) return
+            state.prospectiveGeneration = null
             state.permittedGenerationIdentity = generation.generationIdentity
             if (state.tableGeometry?.generation != generation) state.tableGeometry = null
             if (state.tableRemeasureGeneration != generation) state.tableRemeasureGeneration = null
@@ -595,6 +606,7 @@ internal class PreparedProseLayoutRegistry(
                     FabricLeaseOwner(it.surface, it.leaseHandle) == owner && it != generation
                 }
                 .forEach(preparedMountTickets::remove)
+            finalLayoutSpecs[generation]?.takeIf { it.prospective }?.request
         }
         finalPreparationInFlight.keys
             .filter { FabricLeaseOwner(it.surface, it.leaseHandle) == owner && it != generation }
@@ -614,6 +626,11 @@ internal class PreparedProseLayoutRegistry(
         // while crossing either boundary, avoiding a cache/compiler inversion.
         layoutCache.activateFabricGeneration(generation)
         FabricAttachmentSidecars.removeOtherGenerations(owner, generation)
+        prospectiveRequest?.let {
+            FabricAttachmentSidecars.beginIfActive(generation, it.semanticGenerationIdentity) {
+                isFabricLeaseActive(generation)
+            }
+        }
     }
 
     /**
@@ -772,11 +789,6 @@ internal class PreparedProseLayoutRegistry(
             compiledRetainedBytes = 0
             themeRetainedBytes = 0
         }
-        PreparedProseInstrumentation.retained(
-            PreparedProseInstrumentation.Owner.COMPILED,
-            "registry",
-            0L
-        )
         PreparedProseInstrumentation.cacheUpdated(compiledBytes = 0L, compiledResidentCount = 0L)
         PreparedProseInstrumentation.capturePostResetSnapshot()
     }
@@ -906,11 +918,6 @@ internal class PreparedProseLayoutRegistry(
             compiled.remove(oldest.key)
             compiledRetainedBytes -= oldest.value.retainedBytes
         }
-        PreparedProseInstrumentation.retained(
-            PreparedProseInstrumentation.Owner.COMPILED,
-            "registry",
-            compiledRetainedBytes
-        )
         PreparedProseInstrumentation.cacheUpdated(
             compiledBytes = compiledRetainedBytes,
             compiledResidentCount = compiled.size.toLong()

@@ -122,11 +122,13 @@ internal fun EditorEditText.deleteScalarRangeForPendingImeOperationForEditorImpl
     scalarTo: Int
 ): EditorV2NativeIntentResult? {
     val mapped = inputScalarRange(scalarFrom, scalarTo) ?: return null
-    onDeleteRangeInRustForTesting?.let { callback ->
-        runWithDeferredRustUpdateApplication {
-            callback(mapped.first, mapped.second)
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+        onDeleteRangeInRustForTesting?.let { callback ->
+            runWithDeferredRustUpdateApplication {
+                callback(mapped.first, mapped.second)
+            }
+            return null
         }
-        return null
     }
     if (!canDispatchTableCellMutation()) return null
     return v2Driver?.deleteScalarRangeNative(mapped.first, mapped.second)
@@ -180,9 +182,11 @@ internal fun EditorEditText.handleStructuralBackspaceImpl() {
         ?: return
     if (!canDeleteBackwardAtLocalSelection(anchor, head)) return
     val mapped = inputScalarSelection(anchor, head) ?: return
-    onDeleteBackwardAtSelectionScalarInRustForTesting?.let { callback ->
-        callback(mapped.first, mapped.second)
-        return
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+        onDeleteBackwardAtSelectionScalarInRustForTesting?.let { callback ->
+            callback(mapped.first, mapped.second)
+            return
+        }
     }
     if (!canDispatchTableCellMutation()) return
     v2Driver?.let { driver ->
@@ -239,9 +243,11 @@ internal fun EditorEditText.handleStructuralDeleteImpl(
     }
     if (discardTransientInputForDestroyedEditorIfNeeded()) return
     val mapped = inputScalarRange(scalarFrom, scalarTo) ?: return
-    onDeleteRangeInRustForTesting?.let { callback ->
-        callback(mapped.first, mapped.second)
-        return
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+        onDeleteRangeInRustForTesting?.let { callback ->
+            callback(mapped.first, mapped.second)
+            return
+        }
     }
     if (!canDispatchTableCellMutation()) return
     v2Driver?.let { driver ->

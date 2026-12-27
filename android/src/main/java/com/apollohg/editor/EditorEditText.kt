@@ -253,10 +253,16 @@ class EditorEditText @JvmOverloads constructor(
     internal var lastRenderAppliedPatchForTesting: Boolean = false
     internal var captureApplyUpdateTraceForTesting: Boolean = false
     internal var lastApplyUpdateTraceForTesting: ApplyUpdateTrace? = null
-    internal val imeTraceForTesting = java.util.ArrayDeque<String>()
-    internal val imeTraceLogging: Boolean = Log.isLoggable(IME_TRACE_LOG_TAG, Log.VERBOSE)
+    internal val imeTraceLogging: Boolean =
+        BuildConfig.PREPARED_PROSE_INSTRUMENTATION && Log.isLoggable(IME_TRACE_LOG_TAG, Log.VERBOSE)
     internal val imeTraceRecording: Boolean =
-        imeTraceLogging || System.getProperty(BuildConfig.IME_TRACE_RECORDING_PROPERTY).toBoolean()
+        BuildConfig.PREPARED_PROSE_INSTRUMENTATION &&
+            (
+                imeTraceLogging ||
+                    System.getProperty(BuildConfig.IME_TRACE_RECORDING_PROPERTY).toBoolean()
+                )
+    internal val imeTraceForTesting =
+        if (imeTraceRecording) java.util.ArrayDeque<String>() else null
     internal var imeTraceSequence: Long = 0L
     internal var lastImeTraceUptimeMs: Long = 0L
     internal var currentRenderBlocks: List<RetainedRenderBlock>? = null
@@ -370,7 +376,9 @@ class EditorEditText @JvmOverloads constructor(
         applyRustUpdateJSONForTestingImpl(updateJSON)
 
     internal inline fun recordImeTraceForTesting(event: String, details: () -> String = { "" }) {
-        if (imeTraceRecording) recordImeTraceForTestingImpl(event, details())
+        if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION && imeTraceRecording) {
+            recordImeTraceForTestingImpl(event, details())
+        }
     }
 
     internal fun clearImeTraceForTesting() = clearImeTraceForTestingImpl()

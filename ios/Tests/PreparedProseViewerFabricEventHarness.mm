@@ -162,14 +162,8 @@ using namespace facebook::react;
 - (void)prepareCurrentArtifactAtWidth:(CGFloat)width
 {
   PreparedProseMeasurementsManager manager{nullptr};
-  manager.bindLeaseLifecycle(_stateData.surfaceId, _stateData.componentTag,
-      _stateData.leaseHandle, _stateData.leaseLifecycle);
-  (void)manager.measure(_stateData.surfaceId, _stateData.componentTag, *_mutableProps,
-      width, _scale, _stateData.attachmentRevision, _stateData.nativeFontRevision,
-      _stateData.tableGeometryRevision, _stateData.tableGeometryPolicy,
-      _stateData.nativeFontScale, _stateData.userInterfaceStyle,
-      _stateData.accessibilityContrast, _mutableProps->fontEnvironmentRevision,
-      _stateData.leaseHandle, _stateData.leaseLifecycle);
+  const auto leaseHandle = manager.bindLeaseLifecycle(_stateData);
+  (void)manager.measure(*_mutableProps, _stateData, width, _scale, leaseHandle);
 }
 
 - (void)installMetricsWithWidth:(CGFloat)width

@@ -48,7 +48,8 @@ internal class PreparedProseLayoutCache(
         build: (PreparedCellShapeBuildContext) -> PreparedProseLayout
     ): PreparedProseLayout {
         val started = PreparedProseInstrumentation.now()
-        synchronized(lock) {
+        val fresh: CompletableFuture<PreparedProseLayout>
+        val existing = synchronized(lock) {
             benchmarkCensusKeys?.add(key)
             // Completed entries are deliberately disposable. Any live owner is
             // still an immutable complete-key source for a different surface.
@@ -60,9 +61,9 @@ internal class PreparedProseLayoutCache(
                 PreparedProseInstrumentation.cacheLookup(started, true)
                 return it
             }
+            fresh = CompletableFuture()
+            inFlight.putIfAbsent(key, fresh)
         }
-        val fresh = CompletableFuture<PreparedProseLayout>()
-        val existing = inFlight.putIfAbsent(key, fresh)
         if (existing != null) {
             val layout = existing.join()
             synchronized(lock) {
@@ -125,14 +126,12 @@ internal class PreparedProseLayoutCache(
     fun registerDirectMount(owner: String, layout: PreparedProseLayout) = synchronized(lock) {
         benchmarkCensusKeys?.add(layout.key)
         directMounted[owner] = layout
-        retireUnownedPublicationsLocked()
-        publishOwnersLocked()
+        finishMutationLocked(null)
     }
 
     fun releaseDirectMount(owner: String) = synchronized(lock) {
         directMounted.remove(owner)
-        retireUnownedPublicationsLocked()
-        publishOwnersLocked()
+        finishMutationLocked(null)
     }
 
     /** Fabric acquires the exact measured artifact for its active generation. */
@@ -168,8 +167,7 @@ internal class PreparedProseLayoutCache(
                 .forEach(mountedLeases::remove)
             mountedLeases[leaseKey] = layout
             benchmarkCensusKeys?.add(layout.key)
-            retireUnownedPublicationsLocked()
-            publishOwnersLocked()
+            finishMutationLocked(null)
             return@synchronized layout
         }
         if (!shouldAcquire()) return@synchronized null
@@ -179,16 +177,14 @@ internal class PreparedProseLayoutCache(
             .forEach(mountedLeases::remove)
         mountedLeases[lease.key] = lease.value
         benchmarkCensusKeys?.add(lease.value.key)
-        retireUnownedPublicationsLocked()
-        publishOwnersLocked()
+        finishMutationLocked(null)
         lease.value
     }
 
     fun releaseLease(generation: FabricGenerationToken) = synchronized(lock) {
         pendingLeases.keys.filter { it.generation == generation }.forEach(pendingLeases::remove)
         mountedLeases.keys.filter { it.generation == generation }.forEach(mountedLeases::remove)
-        retireUnownedPublicationsLocked()
-        publishOwnersLocked()
+        finishMutationLocked(null)
     }
 
     /**
@@ -201,15 +197,13 @@ internal class PreparedProseLayoutCache(
         pendingLeases.keys
             .filter { it.owner == owner && it.generation != generation }
             .forEach(pendingLeases::remove)
-        retireUnownedPublicationsLocked()
-        publishOwnersLocked()
+        finishMutationLocked(null)
     }
 
     fun releaseOwner(owner: FabricLeaseOwner) = synchronized(lock) {
         pendingLeases.keys.filter { it.owner == owner }.forEach(pendingLeases::remove)
         mountedLeases.keys.filter { it.owner == owner }.forEach(mountedLeases::remove)
-        retireUnownedPublicationsLocked()
-        publishOwnersLocked()
+        finishMutationLocked(null)
     }
 
     fun releasePendingLease(
@@ -221,8 +215,7 @@ internal class PreparedProseLayoutCache(
             key.generation == generation && (widthPx == null || key.layout.widthPx == widthPx) &&
                 (densityBits == null || key.layout.densityBits == densityBits)
         }.forEach(pendingLeases::remove)
-        retireUnownedPublicationsLocked()
-        publishOwnersLocked()
+        finishMutationLocked(null)
     }
 
     fun releaseSurface(surface: FabricSurfaceToken) = synchronized(lock) {
@@ -232,8 +225,7 @@ internal class PreparedProseLayoutCache(
         mountedLeases.keys.filter {
             it.generation.surface == surface
         }.forEach(mountedLeases::remove)
-        retireUnownedPublicationsLocked()
-        publishOwnersLocked()
+        finishMutationLocked(null)
     }
 
     fun releaseSurfaceId(surfaceId: Int) = synchronized(lock) {
@@ -243,8 +235,7 @@ internal class PreparedProseLayoutCache(
         mountedLeases.keys.filter {
             it.generation.surface.surfaceId == surfaceId
         }.forEach(mountedLeases::remove)
-        retireUnownedPublicationsLocked()
-        publishOwnersLocked()
+        finishMutationLocked(null)
     }
 
     /** Memory pressure removes only unmounted cache and pending handoffs. */
@@ -252,8 +243,7 @@ internal class PreparedProseLayoutCache(
         completed.clear()
         mountIndex.clear()
         pendingLeases.clear()
-        retireUnownedPublicationsLocked()
-        publishOwnersLocked()
+        finishMutationLocked(null)
     }
 
     internal val completedCountForTesting: Int get() = synchronized(lock) { completed.size }
@@ -369,37 +359,22 @@ internal class PreparedProseLayoutCache(
         cellShapeCatalog.synchronizeOwners(liveLayoutsLocked())
         enforceBudgetLocked(preferredGeneration)
         cellShapeCatalog.synchronizeOwners(liveLayoutsLocked())
-        retireUnownedPublicationsLocked()
-        buildContext?.close()
-        cellShapeCatalog.synchronizeOwners(liveLayoutsLocked())
+        if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) retireUnownedPublicationsLocked()
+        if (buildContext != null) {
+            buildContext.close()
+            cellShapeCatalog.synchronizeOwners(liveLayoutsLocked())
+        }
         hasRetainedTableLayouts = completed.values.any { it.hasTableSurfaces } ||
             pendingLeases.values.any { it.hasTableSurfaces } ||
             mountedLeases.values.any { it.hasTableSurfaces } ||
             directMounted.values.any { it.hasTableSurfaces }
-        publishTotalsLocked()
+        if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) publishTotalsLocked()
     }
-
-    private fun publishOwnersLocked() = finishMutationLocked(null)
 
     private fun publishTotalsLocked() {
         PreparedProseInstrumentation.cacheUpdated(
             unmountedBytes = unmountedBytesLocked(),
             unmountedResidentCount = completed.size.toLong()
-        )
-        PreparedProseInstrumentation.retained(
-            PreparedProseInstrumentation.Owner.UNMOUNTED_LAYOUT,
-            "cache",
-            unmountedBytesLocked()
-        )
-        PreparedProseInstrumentation.retained(
-            PreparedProseInstrumentation.Owner.FABRIC_LEASE_HANDOFF,
-            "leases",
-            uniqueBytes(pendingLeases.values + mountedLeases.values)
-        )
-        PreparedProseInstrumentation.retained(
-            PreparedProseInstrumentation.Owner.DIRECT_MOUNTED,
-            "views",
-            uniqueBytes(directMounted.values)
         )
     }
 

@@ -84,16 +84,21 @@ internal class PreparedProseViewerManager(
                 deliver = { completion -> view.post { if (view.isAttachedToWindow) completion() } },
                 publish = { artifact -> publishTableGeometry(view, state, artifact) }
             )
-            view.onPrepareTableGeometry = { viewport ->
+            view.onPrepareTableGeometry = prepare@{ viewport ->
+                if (state.pendingTableGeneration != null) return@prepare true
+                val measurements = state.tableMeasurements
+                if (measurements?.hasPendingMeasurements != true &&
+                    state.tableAnchor == null && state.pendingTableReveal == null
+                ) {
+                    return@prepare false
+                }
                 val artifact = view.preparedLayout
                 val current = state.requestOrNull()
-                if (state.pendingTableGeneration != null) {
-                    true
-                } else if (artifact == null ||
+                if (artifact == null ||
                     artifact.key.generationIdentity != current?.generationIdentity
                 ) {
                     false
-                } else if (state.tableMeasurements?.hasPendingMeasurements == true &&
+                } else if (measurements?.hasPendingMeasurements == true &&
                     progressiveTableViewportHeight(view) == 0
                 ) {
                     requestEagerTableGeometry(view, state)
@@ -113,8 +118,8 @@ internal class PreparedProseViewerManager(
                 } else {
                     state.tableAnchor?.restore(artifact)
                     state.tableAnchor = null
-                    val changed = state.tableMeasurements?.prepareViewport(viewport) == true
-                    if (!changed) {
+                    val changed = measurements?.prepareViewport(viewport) == true
+                    if (!changed && measurements?.canStart == true) {
                         view.post {
                             if (view.isAttachedToWindow && state.pendingTableGeneration == null &&
                                 view.preparedLayout?.key?.generationIdentity ==
@@ -160,8 +165,7 @@ internal class PreparedProseViewerManager(
             view.onUsableMetricsChanged = { installCachedLayout(view) }
             view.onVisibleRectChanged = { dispatchAtomLayout(view, state) }
             view.onTableGeometryChanged = { dispatchAtomLayout(view, state) }
-            view.onVisibleImagesChanged =
-                { visible, attachments -> state.requestVisibleImages(visible, attachments) }
+            view.onVisibleImagesChanged = state::requestVisibleImages
             view.onFontConfigurationChanged =
                 { configuration -> state.fontEnvironment.onConfigurationChanged(configuration) }
             view.onInteractionActivated = { interaction -> dispatchInteraction(view, interaction) }
@@ -713,36 +717,19 @@ internal class PreparedProseViewerManager(
         props: ReadableMap?,
         revisions: FabricStateRevisions,
         viewportHeight: Int
-    ): ProseViewerRequest {
-        val sourceKind = props?.stringOrNull("sourceKind") ?: "json"
-        val source = if (sourceKind == "html") {
-            ProseViewerSource.Html(props?.stringOrNull("source").orEmpty())
-        } else {
-            ProseViewerSource.Json(props?.stringOrNull("source").orEmpty())
-        }
-        return ProseViewerRequest(
-            source = source,
-            configuration = ProseViewerConfiguration(
-                configJson = props?.stringOrNull("configJson") ?: "{}",
-                themeJson = props?.stringOrNull("themeJson"),
-                imagePolicyJson = props?.stringOrNull("imagePolicyJson"),
-                imagesEnabled = props?.booleanOrDefault("imagesEnabled", true) ?: true,
-                collapsesWhenEmpty = props?.booleanOrDefault("collapsesWhenEmpty", true) ?: true
-            ),
-            attachmentRevision = revisions.attachmentRevision,
-            nativeFontRevision = revisions.nativeFontRevision,
-            fontEnvironmentRevision = props?.longOrZero("fontEnvironmentRevision") ?: 0,
-            tableGeometryRevision = revisions.tableGeometryRevision,
-            tableGeometryPolicy = revisions.tableGeometryPolicy,
-            tableMeasurementViewportHeightPx = if (revisions.tableGeometryPolicy ==
-                TableGeometryPolicy.EAGER
-            ) {
-                0
-            } else {
-                viewportHeight
-            }
-        )
-    }
+    ): ProseViewerRequest = revisions.request(
+        sourceKind = props?.stringOrNull("sourceKind") ?: "json",
+        source = props?.stringOrNull("source").orEmpty(),
+        configuration = ProseViewerConfiguration(
+            configJson = props?.stringOrNull("configJson") ?: "{}",
+            themeJson = props?.stringOrNull("themeJson"),
+            imagePolicyJson = props?.stringOrNull("imagePolicyJson"),
+            imagesEnabled = props?.booleanOrDefault("imagesEnabled", true) ?: true,
+            collapsesWhenEmpty = props?.booleanOrDefault("collapsesWhenEmpty", true) ?: true
+        ),
+        fontEnvironmentRevision = props?.longOrZero("fontEnvironmentRevision") ?: 0,
+        viewport = revisions.tableViewportHeight { viewportHeight }
+    )
 
     private fun reconcile(view: PreparedProseDrawingView, state: ViewState) {
         val request = state.requestOrNull() ?: run {
@@ -811,7 +798,31 @@ internal class PreparedProseViewerManager(
         val leaseHandle: Long,
         val tableGeometryRevision: Long = 0,
         val tableGeometryPolicy: TableGeometryPolicy = TableGeometryPolicy.EAGER
-    )
+    ) {
+        inline fun tableViewportHeight(height: () -> Int): Int =
+            if (tableGeometryPolicy == TableGeometryPolicy.EAGER) 0 else height()
+
+        fun request(
+            sourceKind: String,
+            source: String,
+            configuration: ProseViewerConfiguration,
+            fontEnvironmentRevision: Long,
+            viewport: Int
+        ) = ProseViewerRequest(
+            source = if (sourceKind == "html") {
+                ProseViewerSource.Html(source)
+            } else {
+                ProseViewerSource.Json(source)
+            },
+            configuration = configuration,
+            attachmentRevision = attachmentRevision,
+            nativeFontRevision = nativeFontRevision,
+            fontEnvironmentRevision = fontEnvironmentRevision,
+            tableGeometryRevision = tableGeometryRevision,
+            tableGeometryPolicy = tableGeometryPolicy,
+            tableMeasurementViewportHeightPx = viewport
+        )
+    }
 
     internal class ViewState(
         var sourceKind: String = "json",
@@ -845,15 +856,30 @@ internal class PreparedProseViewerManager(
         private var atomArtifact: PreparedProseLayout? = null
         private var atomArtifactGeneration: FabricGenerationToken? = null
         private var lastAtomProjection: String? = null
+        private var cachedRequest: ProseViewerRequest? = null
+
         fun requestOrNull(): ProseViewerRequest? = revisions?.let { revisions ->
-            ProseViewerRequest(
-                source = if (sourceKind ==
-                    "html"
+            val viewport = revisions.tableViewportHeight(viewportHeight)
+            cachedRequest?.let { request ->
+                val config = request.configuration
+                if (request.source.kind == sourceKind && request.source.value == source &&
+                    config.configJson == configJson && config.themeJson == themeJson &&
+                    config.imagePolicyJson == imagePolicyJson &&
+                    config.imagesEnabled == imagesEnabled &&
+                    config.collapsesWhenEmpty == collapsesWhenEmpty &&
+                    request.attachmentRevision == revisions.attachmentRevision &&
+                    request.nativeFontRevision == revisions.nativeFontRevision &&
+                    request.fontEnvironmentRevision == fontEnvironmentRevision &&
+                    request.tableGeometryRevision == revisions.tableGeometryRevision &&
+                    request.tableGeometryPolicy == revisions.tableGeometryPolicy &&
+                    request.tableMeasurementViewportHeightPx == viewport
                 ) {
-                    ProseViewerSource.Html(source)
-                } else {
-                    ProseViewerSource.Json(source)
-                },
+                    return request
+                }
+            }
+            revisions.request(
+                sourceKind = sourceKind,
+                source = source,
                 configuration = ProseViewerConfiguration(
                     configJson,
                     themeJson,
@@ -861,19 +887,9 @@ internal class PreparedProseViewerManager(
                     imagesEnabled,
                     collapsesWhenEmpty
                 ),
-                attachmentRevision = revisions.attachmentRevision,
-                nativeFontRevision = revisions.nativeFontRevision,
                 fontEnvironmentRevision = fontEnvironmentRevision,
-                tableGeometryRevision = revisions.tableGeometryRevision,
-                tableGeometryPolicy = revisions.tableGeometryPolicy,
-                tableMeasurementViewportHeightPx = if (revisions.tableGeometryPolicy ==
-                    TableGeometryPolicy.EAGER
-                ) {
-                    0
-                } else {
-                    viewportHeight()
-                }
-            )
+                viewport = viewport
+            ).also { cachedRequest = it }
         }
 
         fun replaceStateWrapper(next: StateWrapper, nextRevisions: FabricStateRevisions?) {
@@ -925,7 +941,6 @@ internal class PreparedProseViewerManager(
 
         private var attachmentRevisions = ViewerAttachmentRevisionState()
         val fontEnvironment = ViewerFontEnvironment()
-        private var visibleRect: android.graphics.Rect = android.graphics.Rect()
 
         fun beginImages(
             view: PreparedProseDrawingView,
@@ -988,12 +1003,6 @@ internal class PreparedProseViewerManager(
             }
         }
 
-        fun requestVisibleImages(view: PreparedProseDrawingView, visible: android.graphics.Rect) {
-            visibleRect = android.graphics.Rect(visible)
-            val artifact = view.preparedLayout ?: return
-            imagePipeline.updateVisibleRect(visibleRect, artifact.imageAttachments)
-        }
-
         private fun imageOwnerIdentity(request: ProseViewerRequest): String = generation?.let {
             "${it.surface.surfaceId}\u0000${it.surface.componentTag}\u0000${it.leaseHandle}\u0000${it.generationIdentity}"
         } ?: request.generationIdentity
@@ -1002,8 +1011,7 @@ internal class PreparedProseViewerManager(
             visible: android.graphics.Rect,
             attachments: List<ViewerImageAttachment>
         ) {
-            visibleRect = android.graphics.Rect(visible)
-            imagePipeline.updateVisibleRect(visibleRect, attachments)
+            imagePipeline.updateVisibleRect(visible, attachments)
         }
 
         fun publishAttachmentRevision() {
@@ -1151,6 +1159,7 @@ internal class PreparedProseViewerManager(
             stateWrapper?.destroyState()
             stateWrapper = null
             revisions = null
+            cachedRequest = null
             errorReporter.reset()
         }
 

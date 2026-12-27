@@ -3,6 +3,7 @@ package com.apollohg.editor
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Rect
 import android.os.Bundle
 import android.view.inputmethod.EditorInfo
@@ -44,21 +45,55 @@ class AndroidApi24SmokeActivity : Activity() {
     }
 
     fun runApi24SmokeAssertions() {
+        checkEditorInput()
+        check(EditorCoreJni.isBound) { "The installed editor core did not load on API 24" }
+        val (adapter, token) = createPairedV2TestEditor()
+        try {
+            editor.bindEditor(token)
+            checkEditorInput(adapter)
+        } finally {
+            editor.unbindEditor()
+            releasePairedV2TestEditor(token)
+        }
+        checkToolbarGlyphs()
+        runViewerAccessibilityAssertions()
+    }
+
+    private fun checkEditorInput(adapter: EditorV2Adapter? = null) {
         check(editor.requestFocus())
+        val emptyDocument = adapter?.let { requireNotNull(it.documentJson()) }
+        val emptyRender = editor.text.toString()
+        check(editor.isRenderedContentEmpty())
         val inputConnection = requireNotNull(editor.onCreateInputConnection(EditorInfo()))
-        check(inputConnection.commitText("x", 1))
-        check(editor.text?.toString() == "x")
+        val text = "é"
+        check(inputConnection.commitText(text, 1))
+        check(editor.text?.toString() == text)
+        if (adapter != null) {
+            check(requireNotNull(adapter.documentHtml()).contains(text)) {
+                "The IME commit did not reach the native document"
+            }
+        }
         check(
             requireNotNull(editor.onCreateInputConnection(EditorInfo())).deleteSurroundingText(1, 0)
         )
-        check(editor.text?.isEmpty() == true) {
+        check(editor.isRenderedContentEmpty() && editor.text.toString() == emptyRender) {
             "delete retained '${editor.text}' at " +
                 "${editor.selectionStart}..${editor.selectionEnd}: " +
                 editor.imeTraceSnapshotForTesting().joinToString("\n")
         }
+        check(adapter?.documentJson() == emptyDocument)
         editor.draw(Canvas(Bitmap.createBitmap(320, 96, Bitmap.Config.ARGB_8888)))
+    }
 
-        runViewerAccessibilityAssertions()
+    private fun checkToolbarGlyphs() {
+        val paint = Paint().apply {
+            typeface = requireNotNull(MaterialIconRegistry.typeface(this@AndroidApi24SmokeActivity))
+        }
+        ToolbarDefaultIconId.entries.forEach { icon ->
+            val name = requireNotNull(NativeToolbarIcon.defaultMaterialIconName(icon))
+            val glyph = requireNotNull(MaterialIconRegistry.glyphForName(this, name))
+            check(paint.hasGlyph(glyph)) { "No glyph in installed toolbar font for $name" }
+        }
     }
 
     fun runViewerAccessibilityAssertions() {

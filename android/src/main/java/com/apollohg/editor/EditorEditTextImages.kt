@@ -110,9 +110,11 @@ internal fun EditorEditText.resizeImageAtDocPosImpl(docPos: Int, widthPx: Float,
     val density = resources.displayMetrics.density
     val widthDp = maxOf(48, (widthPx / density).roundToInt())
     val heightDp = maxOf(48, (heightPx / density).roundToInt())
-    onResizeImageAtDocPosForTesting?.let { callback ->
-        callback(docPos, widthDp, heightDp)
-        return
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+        onResizeImageAtDocPosForTesting?.let { callback ->
+            callback(docPos, widthDp, heightDp)
+            return
+        }
     }
     v2Driver?.let { driver ->
         driver.resizeImageAtDocPos(docPos, widthDp, heightDp)?.let { applyUpdateJSON(it) }

@@ -161,7 +161,7 @@ extension EditorTextView {
     /// Insert text at a scalar position via the Rust editor.
     func insertTextInRust(_ text: String, at scalarPos: UInt32) {
         Self.inputLog.debug(
-            "[rust.insertTextScalar] text=\(self.preview(text), privacy: .public) scalarPos=\(scalarPos) selection=\(self.selectionSummary(), privacy: .public)"
+            "[rust.insertTextScalar] textUTF16Length=\(text.utf16.count) scalarPos=\(scalarPos) selection=\(self.selectionSummary(), privacy: .public)"
         )
         let updateJSON = EditorV2Shadow.insertTextScalar(id: editorId, scalarPos: scalarPos, text: text)
         applyUpdateJSON(updateJSON)
@@ -169,7 +169,7 @@ extension EditorTextView {
 
     private func replaceTextRangeInRust(from: UInt32, to: UInt32, with text: String) {
         Self.inputLog.debug(
-            "[rust.replaceTextScalar] text=\(self.preview(text), privacy: .public) scalar=\(from)-\(to) selection=\(self.selectionSummary(), privacy: .public)"
+            "[rust.replaceTextScalar] textUTF16Length=\(text.utf16.count) scalar=\(from)-\(to) selection=\(self.selectionSummary(), privacy: .public)"
         )
         let updateJSON = EditorV2Shadow.replaceTextScalar(
             id: editorId,

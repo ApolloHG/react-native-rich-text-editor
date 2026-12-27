@@ -36,6 +36,7 @@ target_link_libraries(
   ${LIB_TARGET_NAME}
   fbjni
   jsi
+  log
   reactnative
 )
 

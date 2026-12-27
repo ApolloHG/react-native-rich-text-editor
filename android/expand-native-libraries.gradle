@@ -1,0 +1,42 @@
+import org.tukaani.xz.XZInputStream
+
+buildscript {
+    repositories {
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'org.tukaani:xz:1.10'
+    }
+}
+
+ext.registerNativeLibraryExpansion = { String taskName, String libraryName, File destination, String buildScript ->
+    def supported = ['arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64']
+    def requested = project.findProperty('reactNativeArchitectures')?.toString()?.trim()
+    def abis = requested ? supported.intersect(requested.split(',')*.trim()) : supported
+    def compressed = abis.collectEntries { abi ->
+        [(abi): file("../rust/android/$abi/${libraryName}.xz")]
+    }
+    def expand = tasks.register(taskName) {
+        inputs.files(compressed.values()).withPropertyName('compressedLibraries')
+        inputs.property('architectures', abis)
+        outputs.dir(destination)
+        doLast {
+            destination.deleteDir()
+            compressed.each { abi, archive ->
+                if (!archive.isFile()) {
+                    throw new GradleException("Missing $archive. In a source checkout, run npm run $buildScript.")
+                }
+                def library = new File(destination, "$abi/$libraryName")
+                library.parentFile.mkdirs()
+                archive.withInputStream { stream ->
+                    new XZInputStream(stream).withCloseable { input ->
+                        library.withOutputStream { it << input }
+                    }
+                }
+            }
+        }
+    }
+    tasks.matching { it.name ==~ /merge.*JniLibFolders/ }.configureEach {
+        dependsOn expand
+    }
+}

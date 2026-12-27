@@ -521,6 +521,7 @@ public class NativeEditorModule: BaseModule, @preconcurrency AnyModule {
         Function("getToolbarIcon") { (name: String) throws -> [String: String]? in
             try ToolbarIconFont.icon(named: name)
         }
+        #if DEBUG || NATIVE_EDITOR_INSTRUMENTATION
         // Benchmark-only controls are deterministic and surface-independent;
         // they never participate in a viewer draw or measurement path.
         Function("preparedProseBenchmarkBegin") {
@@ -540,6 +541,7 @@ public class NativeEditorModule: BaseModule, @preconcurrency AnyModule {
         Function("preparedProseBenchmarkExport") { () -> String in
             PreparedProseInstrumentation.exportJSON()
         }
+        #endif
         Events("onCollaborationTransportEvent")
 
         OnCreate {

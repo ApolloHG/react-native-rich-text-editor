@@ -12,6 +12,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
+import android.widget.ScrollView
 import com.apollohg.editor.OrderedListMarkerSpan
 import com.apollohg.editor.PreparedProseBenchmarkConfiguration
 import com.apollohg.editor.PreparedProsePerformanceGates
@@ -25,7 +26,10 @@ import com.apollohg.editor.ProseViewerSource
 import com.apollohg.editor.ProseViewerView
 import com.apollohg.editor.RenderBridge
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -45,6 +49,130 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 internal class PreparedProseLayoutTest : PreparedProseLayoutTestFixture() {
+    @Test
+    fun `concurrent hosts share one compilation and one byte charge per document`() {
+        val hostCount = 8
+        val timeoutSeconds = 5L
+        val workers = Executors.newFixedThreadPool(hostCount)
+        val ready = CountDownLatch(hostCount)
+        val calls = AtomicInteger()
+        val document = request("first")
+        val replacement = request("other")
+        val budget = testDocument(document).retainedBytes
+        val registry = PreparedProseLayoutRegistry(
+            compiler = {
+                calls.incrementAndGet()
+                testDocument(it)
+            },
+            compiledByteBudget = budget
+        )
+        try {
+            val readers = List(hostCount) {
+                workers.submit<ViewerDocument> {
+                    ready.countDown()
+                    check(ready.await(timeoutSeconds, TimeUnit.SECONDS))
+                    registry.compileDocument(document)
+                }
+            }
+            val compiled = readers.map { it.get(timeoutSeconds, TimeUnit.SECONDS) }
+            compiled.forEach { assertSame(compiled.first(), it) }
+            assertEquals(1, calls.get())
+            assertEquals(budget, registry.compiledDocumentBytesForTesting)
+            val second = registry.compileDocument(replacement)
+            assertSame(second, registry.compileDocument(replacement))
+            assertEquals("A single replacement must fit after eviction", 2, calls.get())
+            assertEquals(budget, registry.compiledDocumentBytesForTesting)
+        } finally {
+            workers.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `settled prose does not rescan blocks or schedule measurements on each frame`() {
+        val registry = PreparedProseLayoutRegistry(compiler = ::testDocument)
+        val layout = registry.measure(request("ordinary prose"), 320, 1f)
+        val tracked = object : AbstractList<PreparedProseBlock>() {
+            var reads = 0
+            override val size = layout.blocks.size
+            override fun get(index: Int): PreparedProseBlock {
+                reads++
+                return layout.blocks[index]
+            }
+        }
+        val controller = ProgressiveTableMeasurementController(
+            executor = { error("Unexpected measurement scheduled for prose") },
+            deliver = { it() },
+            publish = { error("Unexpected geometry published for prose") }
+        )
+        controller.install(layout.copy(blocks = tracked))
+        tracked.reads = 0
+        val viewport = Rect(0, 0, layout.widthPx, layout.heightPx)
+        assertFalse(controller.hasPendingMeasurements)
+        assertFalse(controller.prepareViewport(viewport))
+        controller.start()
+        assertEquals("Settled frames must avoid a full block scan", 0, tracked.reads)
+    }
+
+    @Test
+    fun `direct viewer requests newly exposed images when its parent scrolls without layout`() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val registry = PreparedProseLayoutRegistry(compiler = { request ->
+                val document = testDocument(request)
+                val paragraph = document.blocks.single()
+                val image = paragraph.copy(
+                    nodeType = "image",
+                    isBlockAtom = true,
+                    inlines = listOf(
+                        ViewerInline.Atom(
+                            "image",
+                            101L,
+                            """{"src":"data:image/png,invalid","width":32,"height":32}""",
+                            "invalid inline image"
+                        )
+                    )
+                )
+                document.copy(blocks = List(100) { paragraph } + image)
+            })
+            val viewer = ProseViewerView(activity, registry)
+            val errors = mutableListOf<ProseViewerErrorCode>()
+            viewer.interactionListener = object : ProseViewerInteractionListenerAdapter() {
+                override fun onViewerError(view: ProseViewerView, error: ProseViewerError) {
+                    errors.add(error.code)
+                }
+            }
+            val width = 320
+            val height = 180
+            val scroll = ScrollView(activity)
+            scroll.addView(viewer)
+            activity.setContentView(scroll)
+            assertTrue(viewer.apply(jsonSource("paragraph"), configuration()))
+            scroll.measure(
+                exactWidth(width),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+            )
+            scroll.layout(0, 0, width, height)
+            val initialLayout = requireNotNull(viewer.preparedLayoutForTesting)
+            val bounds = initialLayout.imageAttachments.single().bounds
+            assertTrue(bounds.top > height + ViewerImagePipeline.PREFETCH_MARGIN_PX)
+            val canvas = Canvas(Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888))
+            scroll.draw(canvas)
+            assertTrue("An offscreen malformed image must not be requested", errors.isEmpty())
+
+            scroll.scrollTo(0, bounds.top)
+            val visible = Rect()
+            assertTrue("The viewer must remain mounted", viewer.getLocalVisibleRect(visible))
+            assertTrue("The image must be visible at $visible", Rect.intersects(visible, bounds))
+            scroll.draw(canvas)
+
+            assertSame(initialLayout, viewer.preparedLayoutForTesting)
+            assertEquals(listOf(ProseViewerErrorCode.RESOURCE_LOAD_FAILED), errors)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
     @Test
     fun `plain layout reuse ignores table measurement viewport changes`() {
         val engine = CountingLayoutEngine()

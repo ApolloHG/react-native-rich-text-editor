@@ -44,15 +44,6 @@ std::optional<int32_t> CheckedPhysicalPixel(
   return static_cast<int32_t>(physical);
 }
 
-uint64_t FontEnvironmentRevision(const PreparedProseViewerProps &props) {
-  const double value = static_cast<double>(props.fontEnvironmentRevision);
-  const double largestConvertible = std::nextafter(
-      static_cast<double>(std::numeric_limits<uint64_t>::max()), 0.0);
-  return std::isfinite(value) && value > 0 && value <= largestConvertible
-      ? static_cast<uint64_t>(value)
-      : 0;
-}
-
 uint64_t NextFabricLeaseHandle() {
   // The Android JNI contract is a signed jlong.  Stop rather than wrapping:
   // aliasing a still-live owner would be worse than declining a theoretical
@@ -124,29 +115,9 @@ Size PreparedProseViewerShadowNode::measureContent(
   // The committed state mints this once, before Yoga's first measurement.
   // A delayed callback from a released incarnation may still calculate an
   // unowned size, but it must never recreate a Fabric lease or sidecar.
-  const auto leaseHandle = state.leaseLifecycle && state.leaseLifecycle->isActive()
-      ? state.leaseHandle
-      : 0;
-  if (leaseHandle != 0) {
-    measurementsManager_->bindLeaseLifecycle(
-        getSurfaceId(), getTag(), leaseHandle, state.leaseLifecycle);
-  }
+  const auto leaseHandle = measurementsManager_->bindLeaseLifecycle(state);
   return measurementsManager_->measure(
-      getSurfaceId(),
-      getTag(),
-      props,
-      effectiveWidth,
-      pointScaleFactor,
-      state.attachmentRevision,
-      state.nativeFontRevision,
-      state.tableGeometryRevision,
-      state.tableGeometryPolicy,
-      state.nativeFontScale,
-      state.userInterfaceStyle,
-      state.accessibilityContrast,
-      FontEnvironmentRevision(props),
-      leaseHandle,
-      state.leaseLifecycle);
+      props, state, effectiveWidth, pointScaleFactor, leaseHandle);
 }
 
 void PreparedProseViewerShadowNode::layout(LayoutContext layoutContext) {
@@ -155,7 +126,7 @@ void PreparedProseViewerShadowNode::layout(LayoutContext layoutContext) {
     return;
   }
   const auto metrics = getLayoutMetrics();
-  const auto contentFrame = getLayoutMetrics().getContentFrame();
+  const auto contentFrame = metrics.getContentFrame();
   const auto scale = metrics.pointScaleFactor;
   const auto widthPx = CheckedPhysicalPixel(contentFrame.size.width, scale, false);
   const auto originXPx = CheckedPhysicalPixel(contentFrame.origin.x, scale, true);
@@ -165,32 +136,12 @@ void PreparedProseViewerShadowNode::layout(LayoutContext layoutContext) {
   }
   const auto& props = getConcreteProps();
   const auto& state = getStateData();
-  const auto leaseHandle = state.leaseLifecycle && state.leaseLifecycle->isActive()
-      ? state.leaseHandle
-      : 0;
+  const auto leaseHandle = measurementsManager_->bindLeaseLifecycle(state);
   if (leaseHandle == 0) {
     return;
   }
-  measurementsManager_->bindLeaseLifecycle(
-      getSurfaceId(), getTag(), leaseHandle, state.leaseLifecycle);
   measurementsManager_->prepareFinalLayout(
-      getSurfaceId(),
-      getTag(),
-      props,
-      *widthPx,
-      *originXPx,
-      *originYPx,
-      scale,
-      state.attachmentRevision,
-      state.nativeFontRevision,
-      state.tableGeometryRevision,
-      state.tableGeometryPolicy,
-      state.nativeFontScale,
-      state.userInterfaceStyle,
-      state.accessibilityContrast,
-      FontEnvironmentRevision(props),
-      leaseHandle,
-      state.leaseLifecycle);
+      props, state, {*widthPx, *originXPx, *originYPx, scale}, leaseHandle);
 }
 
 } // namespace facebook::react

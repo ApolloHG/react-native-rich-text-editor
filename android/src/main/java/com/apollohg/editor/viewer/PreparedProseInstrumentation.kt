@@ -10,15 +10,6 @@ import org.json.JSONObject
 
 /** Debug/device-only accounting, serialized at phase transitions and writes. */
 internal object PreparedProseInstrumentation {
-    enum class Owner {
-        COMPILED,
-        UNMOUNTED_LAYOUT,
-        FABRIC_LEASE_HANDOFF,
-        DIRECT_MOUNTED,
-        IMAGE,
-        SIDECARS,
-        OTHER
-    }
     enum class InvalidationReason {
         CONTENT,
         WIDTH,
@@ -529,9 +520,8 @@ internal object PreparedProseInstrumentation {
                 ).put("duplicatePublications", duplicatePublications).toString()
         }
     }
-    fun now(): Long = if (tableStageObserverForTesting != null ||
-        tableWorkObserverForTesting != null ||
-        (BuildConfig.PREPARED_PROSE_INSTRUMENTATION && enabled)
+    fun now(): Long = if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION &&
+        (enabled || tableStageObserverForTesting != null || tableWorkObserverForTesting != null)
     ) {
         System.nanoTime()
     } else {
@@ -584,7 +574,6 @@ internal object PreparedProseInstrumentation {
     fun imageRequested() = incrementImageCounter { it.imageRequestCount++ }
     fun imageMetadataRead() = incrementImageCounter { it.imageMetadataCount++ }
     fun imageDecoded() = incrementImageCounter { it.imageDecodeCount++ }
-    fun retained(owner: Owner, scope: String, bytes: Long) = Unit
     fun invalidated(reason: InvalidationReason) {
         if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
             synchronized(lock) {

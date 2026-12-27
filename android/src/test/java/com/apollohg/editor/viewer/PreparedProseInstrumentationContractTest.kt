@@ -1,5 +1,7 @@
 package com.apollohg.editor.viewer
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import com.apollohg.editor.BuildConfig
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -13,7 +15,47 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class PreparedProseInstrumentationContractTest {
+internal class PreparedProseInstrumentationContractTest : PreparedProseLayoutTestFixture() {
+    @Test
+    fun `a draw reaches table observers and records timing only on instrumented builds`() {
+        val drawing = PreparedProseDrawingView(context)
+        val key = testLayoutKey("timing")
+        val layout = testArtifact(key, retainedBytes = 1)
+        drawing.install(layout)
+        drawing.layout(0, 0, layout.widthPx, layout.heightPx)
+        val bitmap = Bitmap.createBitmap(layout.widthPx, layout.heightPx, Bitmap.Config.ARGB_8888)
+        val drawnCells = mutableListOf<Int>()
+        val recordedStages = mutableListOf<PreparedProseInstrumentation.TableStage>()
+        PreparedProseInstrumentation.beginBenchmark()
+        PreparedProseInstrumentation.beginPhase(PreparedProseInstrumentation.TraversalPhase.COLD)
+        try {
+            drawing.onMountedTableCellsDrawnForTesting = { drawnCells.add(it) }
+            PreparedProseInstrumentation.tableStageObserverForTesting = { stage, _, _ ->
+                recordedStages.add(stage)
+            }
+            drawing.draw(Canvas(bitmap))
+            PreparedProseInstrumentation.endPhase()
+            if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+                assertEquals(listOf(0), drawnCells)
+                assertEquals(
+                    listOf(PreparedProseInstrumentation.TableStage.DRAWING_AND_LAYER_RECORDING),
+                    recordedStages
+                )
+                val phase = JSONObject(PreparedProseInstrumentation.exportJson())
+                    .getJSONObject("phaseSamples").getJSONObject("cold")
+                assertEquals(1, phase.getInt("drawCount"))
+                assertEquals(1, phase.getJSONArray("drawNanos").length())
+            } else {
+                assertTrue("Ordinary release draw invoked the cell observer", drawnCells.isEmpty())
+                assertTrue(recordedStages.isEmpty())
+            }
+        } finally {
+            PreparedProseInstrumentation.tableStageObserverForTesting = null
+            PreparedProseInstrumentation.reset()
+            bitmap.recycle()
+        }
+    }
+
     @Test
     fun classifierContract() {
         val fixture = fixture().getJSONObject("frameClassification")

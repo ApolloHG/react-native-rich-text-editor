@@ -53,9 +53,9 @@ internal fun EditorEditText.applyRenderedSpannable(
     preserveInputConnectionForExternalUpdate: Boolean = false,
     finalizePositionalMetadata: (() -> Boolean)? = null
 ): Boolean {
-    inputRerendersForTesting += 1
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) inputRerendersForTesting += 1
     onBeforeRenderRefresh?.invoke()
-    val startedAt = System.nanoTime()
+    val startedAt = updateTraceNanos()
     val previousScrollX = scrollX
     val previousScrollY = scrollY
     val hadCompositionTracking = hasCompositionTrackingForEditor()
@@ -297,7 +297,7 @@ internal fun EditorEditText.invalidateRenderedContent() {
 internal fun EditorEditText.authorizeVisibleTextForMatchedOptimisticRender(
     spannable: CharSequence
 ) {
-    val startedAt = System.nanoTime()
+    val startedAt = updateTraceNanos()
     if (spannable is Spanned) {
         runWithTransientInputMutationGuard {
             replaceRenderedContentSpans(spannable)
@@ -337,7 +337,7 @@ internal fun EditorEditText.applyRenderJSONImpl(renderJSON: String) {
     standaloneRenderJSON = renderJSON
     cancelPendingImageLoads()
     restartImageLoadsOnAttach = false
-    val startedAt = System.nanoTime()
+    val startedAt = updateTraceNanos()
     val spannable = RenderBridge.buildSpannable(
         renderJSON,
         baseFontSize,

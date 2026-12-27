@@ -11,6 +11,13 @@
 
 namespace facebook::react {
 
+struct PreparedProseFinalLayout final {
+  int32_t contentWidthPx;
+  int32_t contentOriginXPx;
+  int32_t contentOriginYPx;
+  Float pointScaleFactor;
+};
+
 class PreparedProseMeasurementsManager {
  public:
   explicit PreparedProseMeasurementsManager(
@@ -18,46 +25,19 @@ class PreparedProseMeasurementsManager {
       : contextContainer_(contextContainer) {}
 
   Size measure(
-      SurfaceId surfaceId,
-      Tag componentTag,
       const PreparedProseViewerProps& props,
+      const PreparedProseViewerState& state,
       Float effectiveWidth,
       Float pointScaleFactor,
-      uint64_t attachmentRevision,
-      uint64_t nativeFontRevision,
-      uint64_t tableGeometryRevision,
-      int32_t tableGeometryPolicy,
-      double nativeFontScale,
-      int32_t userInterfaceStyle,
-      int32_t accessibilityContrast,
-      uint64_t fontEnvironmentRevision,
-      uint64_t leaseHandle,
-      const std::shared_ptr<PreparedProseViewerLeaseLifecycle>& leaseLifecycle) const;
+      uint64_t leaseHandle) const;
 
   void prepareFinalLayout(
-      SurfaceId surfaceId,
-      Tag componentTag,
       const PreparedProseViewerProps& props,
-      int32_t contentWidthPx,
-      int32_t contentOriginXPx,
-      int32_t contentOriginYPx,
-      Float pointScaleFactor,
-      uint64_t attachmentRevision,
-      uint64_t nativeFontRevision,
-      uint64_t tableGeometryRevision,
-      int32_t tableGeometryPolicy,
-      double nativeFontScale,
-      int32_t userInterfaceStyle,
-      int32_t accessibilityContrast,
-      uint64_t fontEnvironmentRevision,
-      uint64_t leaseHandle,
-      const std::shared_ptr<PreparedProseViewerLeaseLifecycle>& leaseLifecycle) const;
+      const PreparedProseViewerState& state,
+      const PreparedProseFinalLayout& layout,
+      uint64_t leaseHandle) const;
 
-  void bindLeaseLifecycle(
-      SurfaceId surfaceId,
-      Tag componentTag,
-      uint64_t leaseHandle,
-      const std::shared_ptr<PreparedProseViewerLeaseLifecycle>& leaseLifecycle) const;
+  uint64_t bindLeaseLifecycle(const PreparedProseViewerState& state) const;
 
  private:
   const std::shared_ptr<const ContextContainer> contextContainer_;

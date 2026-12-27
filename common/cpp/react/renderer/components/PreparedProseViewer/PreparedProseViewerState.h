@@ -75,6 +75,10 @@ struct PreparedProseViewerState final {
   // previous lifecycle when they omit the native-owned handle.
   std::shared_ptr<PreparedProseViewerLeaseLifecycle> leaseLifecycle{};
 
+  uint64_t activeLeaseHandle() const {
+    return leaseLifecycle && leaseLifecycle->isActive() ? leaseHandle : 0;
+  }
+
 #ifdef ANDROID
   PreparedProseViewerState() = default;
 
@@ -94,6 +98,10 @@ struct PreparedProseViewerState final {
         leaseLifecycle(lifecycleValue(previousState, leaseHandle)) {}
 
   folly::dynamic getDynamic() const {
+    return getDynamicForLease(leaseHandle);
+  }
+
+  folly::dynamic getDynamicForLease(uint64_t handle) const {
     return folly::dynamic::object("attachmentRevision", attachmentRevision)(
         "nativeFontRevision", nativeFontRevision)(
         "tableGeometryRevision", tableGeometryRevision)(
@@ -102,7 +110,7 @@ struct PreparedProseViewerState final {
         // ReadableMap exposes numeric values as doubles on Android. Preserve
         // this opaque Int64 identity as decimal text at the state boundary;
         // the synchronous JNI measurement path still carries a real jlong.
-        "leaseHandle", std::to_string(static_cast<int64_t>(leaseHandle)));
+        "leaseHandle", std::to_string(static_cast<int64_t>(handle)));
   }
 
  private:

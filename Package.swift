@@ -1,6 +1,12 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
+let iconSet = Context.environment["NATIVE_EDITOR_TOOLBAR_ICONS"] ?? "full"
+let iconRoots = ["full": "assets", "default": "default-icons", "custom": "custom-icons"]
+guard let iconRoot = iconRoots[iconSet] else {
+    fatalError("Unknown NATIVE_EDITOR_TOOLBAR_ICONS=\(iconSet)")
+}
+
 // Expo links scoped packages under expo/direct/@scope/name.
 let expo: Target.Dependency = .product(name: "ExpoModulesCoreHeaders", package: "ExpoModulesCoreHeaders")
 let package = Package(
@@ -31,7 +37,7 @@ let package = Package(
                 "Tests", "Fabric", "Viewer/Fabric", "SwiftPM", "editor_coreFFI", "EditorCore.xcframework",
                 "Viewer/NativeSVGImageDecoder.mm", "Viewer/NativeSVGPreflight.mm"
             ],
-            resources: ["ttf", "json"].map { .copy("../android/src/main/assets/editor-icons/MaterialDesignIcons.\($0)") }
+            resources: ["ttf", "json"].map { .copy("../android/src/main/\(iconRoot)/editor-icons/MaterialDesignIcons.\($0)") }
         ),
         .target(
             name: "NativeEditorFabric",

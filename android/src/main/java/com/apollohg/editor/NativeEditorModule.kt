@@ -350,27 +350,28 @@ class NativeEditorModule : Module() {
                 )
             MaterialIconRegistry.reactIcon(context, name)
         }
-        // Benchmark controls remain outside measurement/drawing paths.
-        Function("preparedProseBenchmarkBegin") {
-            PreparedProseInstrumentation.beginBenchmark()
-        }
-        Function("preparedProseBenchmarkBeginPhase") { phase: String ->
-            val normalizedPhase = phase.replace("imagesDisabled", "images_disabled")
-            PreparedProseInstrumentation.TraversalPhase.values()
-                .firstOrNull { it.name.equals(normalizedPhase, ignoreCase = true) }
-                ?.let(PreparedProseInstrumentation::beginPhase)
-        }
-        Function("preparedProseBenchmarkEndPhase") {
-            PreparedProseInstrumentation.endPhase()
-        }
-        Function("preparedProseBenchmarkReset") {
-            PreparedProseLayoutRegistry.shared.didReceiveMemoryWarning()
-            PreparedProseInstrumentation.invalidated(
-                PreparedProseInstrumentation.InvalidationReason.CACHE_RESET
-            )
-        }
-        Function("preparedProseBenchmarkExport") {
-            PreparedProseInstrumentation.exportJson()
+        if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+            Function("preparedProseBenchmarkBegin") {
+                PreparedProseInstrumentation.beginBenchmark()
+            }
+            Function("preparedProseBenchmarkBeginPhase") { phase: String ->
+                val normalizedPhase = phase.replace("imagesDisabled", "images_disabled")
+                PreparedProseInstrumentation.TraversalPhase.values()
+                    .firstOrNull { it.name.equals(normalizedPhase, ignoreCase = true) }
+                    ?.let(PreparedProseInstrumentation::beginPhase)
+            }
+            Function("preparedProseBenchmarkEndPhase") {
+                PreparedProseInstrumentation.endPhase()
+            }
+            Function("preparedProseBenchmarkReset") {
+                PreparedProseLayoutRegistry.shared.didReceiveMemoryWarning()
+                PreparedProseInstrumentation.invalidated(
+                    PreparedProseInstrumentation.InvalidationReason.CACHE_RESET
+                )
+            }
+            Function("preparedProseBenchmarkExport") {
+                PreparedProseInstrumentation.exportJson()
+            }
         }
         Events("onCollaborationTransportEvent")
 

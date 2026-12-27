@@ -50,11 +50,17 @@ jobs:
       - name: Install example dependencies
         run: npm --prefix example ci
 
+      - name: Lint library sources and tests
+        run: npm run lint:js
+
       - name: Typecheck package
         run: npm run typecheck
 
       - name: Build package
         run: npm run build
+
+      - name: Check Metro imports and Hermes budgets
+        run: npm run benchmark:bundles
 
       - name: Typecheck example
         run: npm run typecheck:example

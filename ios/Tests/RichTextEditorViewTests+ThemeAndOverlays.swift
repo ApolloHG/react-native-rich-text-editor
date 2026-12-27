@@ -73,6 +73,20 @@ extension RichTextEditorViewTests {
         XCTAssertFalse(view.clipsToBounds)
     }
 
+    func testRemoteSelectionUsesThemeColorsAndToleratesInvalidInput() throws {
+        let selections = RemoteSelectionDecoration.from(json: """
+        [
+            {"clientId":"1","anchor":1,"head":2,"color":"#f098"},
+            {"clientId":"2","anchor":1,"head":2,"color":"#ff009988"},
+            {"clientId":"3","anchor":1,"head":2,"color":"not-a-color"}
+        ]
+        """)
+        let expected = try XCTUnwrap(EditorTheme.color(from: "#ff009988"))
+        XCTAssertEqual(selections.map(\.color), [
+            expected, expected, UIColor.systemBlue
+        ])
+    }
+
     func testRemoteSelectionOverlayShowsFocusedCaretWithoutBadge() {
         let editorId = makeV2Editor(
             configJson: #"{"initialization":{"type":"localEmpty"},"policy":{"allowBase64Images":true}}"#

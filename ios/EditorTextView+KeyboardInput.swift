@@ -759,7 +759,7 @@ extension EditorTextView {
         guard syncCurrentUIKitSelectionToRust() else { return false }
         let previousHTML = detectContentChange ? EditorV2Shadow.getHtml(id: editorId) : nil
         Self.inputLog.debug(
-            "[rust.pasteHTML] html=\(self.preview(html), privacy: .public) selection=\(self.selectionSummary(), privacy: .public)"
+            "[rust.pasteHTML] htmlUTF16Length=\(html.utf16.count) selection=\(self.selectionSummary(), privacy: .public)"
         )
         let updateJSON = EditorV2Shadow.insertContentHtml(id: editorId, html: html)
         applyUpdateJSON(updateJSON)

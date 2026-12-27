@@ -9,66 +9,40 @@
 
 #include <react/renderer/components/PreparedProseViewer/PreparedProseMeasurementsManager.h>
 
-#include <optional>
+#include "PreparedProsePropsConversions.h"
 
 namespace facebook::react {
-namespace {
+using namespace preparedprose;
 
-NSString *StringFromStdString(const std::string &value) {
-  return [[NSString alloc] initWithBytes:value.data()
-                                  length:value.size()
-                                encoding:NSUTF8StringEncoding] ?: @"";
-}
-
-NSString *OptionalStringFromStdString(const std::optional<std::string> &value) {
-  return value ? StringFromStdString(*value) : nil;
-}
-
-NSString *SourceKind(const PreparedProseViewerProps &props) {
-  return props.sourceKind == PreparedProseViewerSourceKind::Html ? @"html" : @"json";
-}
-
-} // namespace
-
-void PreparedProseMeasurementsManager::bindLeaseLifecycle(
-    SurfaceId surfaceId,
-    Tag componentTag,
-    uint64_t leaseHandle,
-    const std::shared_ptr<PreparedProseViewerLeaseLifecycle>& leaseLifecycle) const {
-  if (leaseHandle == 0 || !leaseLifecycle || !leaseLifecycle->isActive()) return;
+uint64_t PreparedProseMeasurementsManager::bindLeaseLifecycle(
+    const PreparedProseViewerState& state) const {
+  const auto leaseHandle = state.activeLeaseHandle();
+  if (leaseHandle == 0) return 0;
+  const auto surfaceId = state.surfaceId;
+  const auto componentTag = state.componentTag;
   [[PREPPreparedProseLayoutRegistry sharedRegistry]
       registerFabricLeaseSurfaceId:static_cast<int64_t>(surfaceId)
                     componentTag:static_cast<int64_t>(componentTag)
                      leaseHandle:leaseHandle];
-  leaseLifecycle->bindTerminalCleanup([
-      surfaceId, componentTag, leaseHandle] {
+  state.leaseLifecycle->bindTerminalCleanup([surfaceId, componentTag, leaseHandle] {
     [[PREPPreparedProseLayoutRegistry sharedRegistry]
         releaseFabricLeaseSurfaceId:static_cast<int64_t>(surfaceId)
                   componentTag:static_cast<int64_t>(componentTag)
                    leaseHandle:leaseHandle];
   });
+  return leaseHandle;
 }
 
 Size PreparedProseMeasurementsManager::measure(
-    SurfaceId surfaceId,
-    Tag componentTag,
-    const PreparedProseViewerProps &props,
+    const PreparedProseViewerProps& props,
+    const PreparedProseViewerState& state,
     Float effectiveWidth,
     Float pointScaleFactor,
-    uint64_t attachmentRevision,
-    uint64_t nativeFontRevision,
-    uint64_t /*tableGeometryRevision*/,
-    int32_t /*tableGeometryPolicy*/,
-    double nativeFontScale,
-    int32_t userInterfaceStyle,
-    int32_t accessibilityContrast,
-    uint64_t fontEnvironmentRevision,
-    uint64_t leaseHandle,
-    const std::shared_ptr<PreparedProseViewerLeaseLifecycle>& leaseLifecycle) const {
+    uint64_t leaseHandle) const {
   @autoreleasepool {
     const auto size = [[PREPPreparedProseLayoutRegistry sharedRegistry]
-        measureSurfaceId:static_cast<int64_t>(surfaceId)
-          componentTag:static_cast<int64_t>(componentTag)
+        measureSurfaceId:static_cast<int64_t>(state.surfaceId)
+          componentTag:static_cast<int64_t>(state.componentTag)
            leaseHandle:leaseHandle
             sourceKind:SourceKind(props)
                     source:StringFromStdString(props.source)
@@ -77,21 +51,21 @@ Size PreparedProseMeasurementsManager::measure(
            imagePolicyJSON:OptionalStringFromStdString(props.imagePolicyJson)
             imagesEnabled:props.imagesEnabled
       collapsesWhenEmpty:props.collapsesWhenEmpty
-       attachmentRevision:attachmentRevision
-       nativeFontRevision:nativeFontRevision
-          nativeFontScale:nativeFontScale
-  fontEnvironmentRevision:(fontEnvironmentRevision)
-       userInterfaceStyle:userInterfaceStyle
-     accessibilityContrast:accessibilityContrast
+       attachmentRevision:state.attachmentRevision
+       nativeFontRevision:state.nativeFontRevision
+          nativeFontScale:state.nativeFontScale
+  fontEnvironmentRevision:FontEnvironmentRevision(props)
+       userInterfaceStyle:state.userInterfaceStyle
+     accessibilityContrast:state.accessibilityContrast
               widthPoints:effectiveWidth
                      scale:pointScaleFactor];
     // A release may race a Yoga callback already in flight. The shadow state
     // owns the lifecycle flag, so remove only this exact handle after the
     // synchronous registry call if the callback lost that race.
-    if (leaseHandle != 0 && leaseLifecycle && !leaseLifecycle->isActive()) {
+    if (leaseHandle != 0 && state.leaseLifecycle && !state.leaseLifecycle->isActive()) {
       [[PREPPreparedProseLayoutRegistry sharedRegistry]
-          releaseFabricLeaseSurfaceId:static_cast<int64_t>(surfaceId)
-                    componentTag:static_cast<int64_t>(componentTag)
+          releaseFabricLeaseSurfaceId:static_cast<int64_t>(state.surfaceId)
+                    componentTag:static_cast<int64_t>(state.componentTag)
                      leaseHandle:leaseHandle];
     }
     return {static_cast<Float>(size.width), static_cast<Float>(size.height)};
@@ -99,23 +73,10 @@ Size PreparedProseMeasurementsManager::measure(
 }
 
 void PreparedProseMeasurementsManager::prepareFinalLayout(
-    SurfaceId,
-    Tag,
     const PreparedProseViewerProps&,
-    int32_t,
-    int32_t,
-    int32_t,
-    Float,
-    uint64_t,
-    uint64_t,
-    uint64_t,
-    int32_t,
-    double,
-    int32_t,
-    int32_t,
-    uint64_t,
-    uint64_t,
-    const std::shared_ptr<PreparedProseViewerLeaseLifecycle>&) const {
+    const PreparedProseViewerState&,
+    const PreparedProseFinalLayout&,
+    uint64_t) const {
   // The iOS component view consumes Fabric's final content frame directly.
 }
 

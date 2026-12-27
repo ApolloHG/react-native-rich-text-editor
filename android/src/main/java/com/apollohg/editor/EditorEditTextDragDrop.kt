@@ -45,9 +45,11 @@ internal fun EditorEditText.performLocalSelectionDrop(
     }
     if (!prepareForExternalInteractionMutation()) return false
     if (lastAppliedDocumentVersion != drag.documentVersion) return false
-    onMoveSelectionScalarForTesting?.let { callback ->
-        callback(drag.scalarFrom, drag.scalarTo, destination)
-        return true
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+        onMoveSelectionScalarForTesting?.let { callback ->
+            callback(drag.scalarFrom, drag.scalarTo, destination)
+            return true
+        }
     }
     val driver = v2Driver ?: return false
     val updateJSON = driver.moveSelection(drag.scalarFrom, drag.scalarTo, destination)

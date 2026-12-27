@@ -31,6 +31,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,6 +44,57 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 internal class PreparedProseLayoutFabricOwnershipTest : PreparedProseLayoutTestFixture() {
+    @Test
+    fun `final layout of a new source before same handle commit replaces mounted prose`() {
+        val engine = CountingLayoutEngine()
+        val registry = testRegistry(engine)
+        val surface = FabricSurfaceToken(55, 550)
+        val handle = 55L
+        val initial = request("initial")
+        val replacement = request("replacement")
+        val first = FabricGenerationToken(surface, initial.generationIdentity, handle)
+        val second = FabricGenerationToken(surface, replacement.generationIdentity, handle)
+        val width = 320
+        val originX = 8
+        val originY = 12
+        registry.registerFabricLease(surface, handle)
+        try {
+            registry.prepareFinalLayout(initial, width, 1f, 0, 0, surface, handle)
+            registry.activateFabricGeneration(first)
+            assertNotNull(registry.acquirePreparedMountTicket(first))
+
+            val prepared = registry.prepareFinalLayout(
+                replacement,
+                width,
+                1f,
+                originX,
+                originY,
+                surface,
+                handle
+            )
+            registry.activateFabricGeneration(first)
+            assertEquals(null, registry.acquirePreparedMountTicket(second))
+            assertEquals(null, FabricAttachmentSidecars.state(second))
+            assertNotNull(registry.acquirePreparedMountTicket(first))
+            registry.activateFabricGeneration(second)
+
+            val ticket = requireNotNull(registry.acquirePreparedMountTicket(second)) {
+                "A source change must mount without another Yoga pass on the same Fabric family"
+            }
+            assertTrue("Reuse the exact final layout", ticket.artifact === prepared)
+            assertNotNull(FabricAttachmentSidecars.state(second))
+            assertEquals(originX, ticket.contentOriginXPx)
+            assertEquals(originY, ticket.contentOriginYPx)
+            assertEquals(2, engine.preparationCount)
+            registry.prepareFinalLayout(initial, width, 1f, 0, 0, surface, handle)
+            assertEquals(null, registry.acquirePreparedMountTicket(first))
+            assertEquals(null, FabricAttachmentSidecars.state(first))
+            assertTrue(registry.acquirePreparedMountTicket(second)?.artifact === prepared)
+        } finally {
+            registry.finalizeFabricLease(surface, handle)
+        }
+    }
+
     @Test
     fun `final Fabric ticket rebuilds after cache pressure and rejects a stale generation`() {
         val registry = testRegistry(CountingLayoutEngine())
@@ -398,7 +450,16 @@ internal class PreparedProseLayoutFabricOwnershipTest : PreparedProseLayoutTestF
 
         assertTrue(cache.value(key, first) { artifact } === artifact)
         assertTrue(cache.acquireForFabricMount(first, key.widthPx, key.densityBits) === artifact)
+        val pendingKey = testLayoutKey("unmounted")
+        val pending =
+            FabricGenerationToken(FabricSurfaceToken(15, 153), pendingKey.generationIdentity, 3)
+        cache.value(pendingKey, pending) { testArtifact(pendingKey, retainedBytes = 15) }
+        assertEquals(1, cache.pendingLeaseCountForTesting)
         cache.removeAllUnmounted()
+        assertEquals(0, cache.completedCountForTesting)
+        assertEquals(0, cache.pendingLeaseCountForTesting)
+        assertEquals(1, cache.leaseCountForTesting)
+        assertNull(cache.acquireForFabricMount(pending, pendingKey.widthPx, pendingKey.densityBits))
 
         assertTrue(cache.value(key, second) { error("live owner must be reused") } === artifact)
         assertEquals(80, cache.retainedLeaseBytesForTesting)

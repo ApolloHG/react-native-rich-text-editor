@@ -1,14 +1,4 @@
 import groovy.json.JsonSlurper
-import org.tukaani.xz.XZInputStream
-
-buildscript {
-    repositories {
-        mavenCentral()
-    }
-    dependencies {
-        classpath 'org.tukaani:xz:1.10'
-    }
-}
 
 plugins {
     id 'com.android.library'
@@ -22,6 +12,11 @@ useCoreDependencies()
 
 def packageJson = new JsonSlurper().parse(file('../package.json'))
 def repositoryRoot = file('..').canonicalFile
+def toolbarIcons = providers.environmentVariable("NATIVE_EDITOR_TOOLBAR_ICONS").getOrElse("full")
+def toolbarAssets = [full: "assets", "default": "default-icons", custom: "custom-icons"][toolbarIcons]
+if (!toolbarAssets || !file("src/main/${toolbarAssets}/editor-icons/MaterialDesignIcons.ttf").isFile()) {
+    throw new GradleException("Missing toolbar icons for NATIVE_EDITOR_TOOLBAR_ICONS=${toolbarIcons}")
+}
 def hostOsName = System.getProperty('os.name').toLowerCase(java.util.Locale.ROOT)
 def hostEditorCoreLibraryName = hostOsName.contains('mac') ? 'libeditor_core.dylib' :
     hostOsName.contains('linux') ? 'libeditor_core.so' :
@@ -33,16 +28,14 @@ def pinnedCargoScript = new File(repositoryRoot, 'rust/toolchain-cargo.sh').abso
 // Native Windows needs a Bash host for the checked-in pinned-Cargo wrapper;
 // macOS and Linux execute that wrapper directly.
 def hostCargoCommand = hostOsName.contains('windows') ? ['bash', pinnedCargoScript] : [pinnedCargoScript]
-def editorCoreLibraryName = 'libeditor_core.so'
-def editorCoreAbis = ['arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64']
-def requestedArchitectures = project.findProperty('reactNativeArchitectures')?.toString()?.trim()
-def requestedEditorCoreAbis = requestedArchitectures ?
-    editorCoreAbis.intersect(requestedArchitectures.split(',')*.trim()) :
-    editorCoreAbis
-def compressedEditorCoreDirectory = new File(repositoryRoot, 'rust/android')
+apply from: 'expand-native-libraries.gradle'
 def expandedEditorCoreDirectory = file("$buildDir/editor-core-jni")
+registerNativeLibraryExpansion('expandEditorCoreLibraries', 'libeditor_core.so', expandedEditorCoreDirectory, 'build:rust:android')
 
 def newArchEnabled = project.findProperty('newArchEnabled')?.toString() == 'true'
+def tableBenchmarkRelease = project.hasProperty('tableBenchmarkRelease')
+def instrumentRelease = tableBenchmarkRelease ||
+    providers.gradleProperty('nativeEditorInstrumentation').getOrElse('false') == 'true'
 def unitTestMaxHeapSize = '2g'
 def imeTraceRecordingProperty = 'com.apollohg.editor.imeTrace'
 if (!newArchEnabled) {
@@ -97,33 +90,6 @@ tasks.register('buildHostEditorCore', Exec) {
         '--manifest-path', new File(repositoryRoot, 'rust/editor-core/Cargo.toml').absolutePath,
         '--release',
     ]))
-}
-
-tasks.register('expandEditorCoreLibraries') {
-    def compressedLibraries = requestedEditorCoreAbis.collectEntries { abi ->
-        [(abi): new File(compressedEditorCoreDirectory, "$abi/${editorCoreLibraryName}.xz")]
-    }
-    inputs.files(compressedLibraries.values()).withPropertyName('compressedLibraries')
-    outputs.dir(expandedEditorCoreDirectory)
-    doLast {
-        expandedEditorCoreDirectory.deleteDir()
-        compressedLibraries.each { abi, compressedLibrary ->
-            if (!compressedLibrary.isFile()) {
-                throw new GradleException(
-                    "Missing $compressedLibrary. In a source checkout, run npm run build:rust:android."
-                )
-            }
-            def library = new File(expandedEditorCoreDirectory, "$abi/$editorCoreLibraryName")
-            library.parentFile.mkdirs()
-            compressedLibrary.withInputStream { compressed ->
-                library.withOutputStream { it << new XZInputStream(compressed) }
-            }
-        }
-    }
-}
-
-tasks.matching { it.name ==~ /merge.*JniLibFolders/ }.configureEach {
-    dependsOn tasks.named('expandEditorCoreLibraries')
 }
 
 // Bypass AGP's Android artifact transform: it strips the raw JAR's host
@@ -183,7 +149,7 @@ android {
         // no implicit/generated DEBUG field is relied on by release drawing.
         buildConfig = true
     }
-    if (project.hasProperty("tableBenchmarkRelease")) {
+    if (tableBenchmarkRelease) {
         testBuildType "release"
     }
     buildTypes {
@@ -191,8 +157,8 @@ android {
             buildConfigField "boolean", "PREPARED_PROSE_INSTRUMENTATION", "true"
         }
         release {
-            if (project.hasProperty("tableBenchmarkRelease")) signingConfig signingConfigs.debug
-            buildConfigField "boolean", "PREPARED_PROSE_INSTRUMENTATION", "false"
+            if (tableBenchmarkRelease) signingConfig signingConfigs.debug
+            buildConfigField "boolean", "PREPARED_PROSE_INSTRUMENTATION", instrumentRelease.toString()
         }
     }
     testOptions {
@@ -217,7 +183,12 @@ android {
     }
 
     sourceSets {
+        if (instrumentRelease) {
+            // The variant-specific source is the inline draw timer.
+            release.java.setSrcDirs(["src/debug/java"])
+        }
         main {
+            assets.srcDirs = ["src/main/${toolbarAssets}"]
             jniLibs.srcDirs = [expandedEditorCoreDirectory]
             java.srcDirs += [
                 "${project.projectDir}/../rust/bindings/kotlin"
@@ -243,7 +214,9 @@ android {
 }
 
 dependencies {
-    implementation "androidx.recyclerview:recyclerview:1.3.2"
+    def recyclerViewDependency = "androidx.recyclerview:recyclerview:1.3.2"
+    testImplementation recyclerViewDependency
+    androidTestImplementation recyclerViewDependency
     implementation "com.facebook.react:react-android"
     implementation "androidx.appcompat:appcompat:1.7.0"
     implementation "com.google.android.material:material:1.12.0"

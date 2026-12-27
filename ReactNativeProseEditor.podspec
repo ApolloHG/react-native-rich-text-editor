@@ -26,7 +26,13 @@ Pod::Spec.new do |s|
   # a framework.
   s.static_framework = false
 
-  s.resource_bundles = { 'NativeEditorIcons' => ['android/src/main/assets/editor-icons/*.{ttf,json}'] }
+  icon_set = ENV.fetch('NATIVE_EDITOR_TOOLBAR_ICONS', 'full')
+  icon_root = { 'full' => 'assets', 'default' => 'default-icons', 'custom' => 'custom-icons' }.fetch(icon_set)
+  icons = "android/src/main/#{icon_root}/editor-icons"
+  unless File.file?(File.join(__dir__, icons, 'MaterialDesignIcons.ttf'))
+    raise "Missing toolbar icons for NATIVE_EDITOR_TOOLBAR_ICONS=#{icon_set}"
+  end
+  s.resource_bundles = { 'NativeEditorIcons' => ["#{icons}/*.{ttf,json}"] }
 
   s.dependency 'ExpoModulesCore'
   s.dependency 'SVGgh', '~> 1.12.1'
@@ -39,6 +45,7 @@ Pod::Spec.new do |s|
   s.private_header_files = [
     'ios/Fabric/NativeEditorFocusHostComponentView.h',
     'ios/Viewer/Fabric/PREPPreparedProseViewerComponentView.h',
+    'ios/Viewer/Fabric/PreparedProsePropsConversions.h',
     'common/cpp/react/renderer/components/PreparedProseViewer/**/*.h',
   ]
   s.header_dir = 'react/renderer/components/PreparedProseViewer'

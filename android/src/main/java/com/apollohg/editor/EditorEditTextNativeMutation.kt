@@ -190,7 +190,7 @@ internal fun EditorEditText.commitNativeTextMutation(
     preserveInputConnectionForExternalUpdate: Boolean = false
 ) {
     if (!hasLiveEditor()) return
-    val startedAt = System.nanoTime()
+    val startedAt = updateTraceNanos()
     if ((text?.toString() ?: "") != mutation.resultingText) {
         recordImeTraceForTesting("nativeMutationNoop") {
             "reason=staleResult range=${mutation.scalarFrom}..${mutation.scalarTo} replacementLength=${mutation.replacementText.length}"

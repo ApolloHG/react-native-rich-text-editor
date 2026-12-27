@@ -594,6 +594,7 @@ struct EditorTheme {
     private static func colorFromHex(_ string: String) -> UIColor? {
         guard string.hasPrefix("#") else { return nil }
         let hex = String(string.dropFirst())
+        guard hex.allSatisfy(\.isHexDigit) else { return nil }
 
         switch hex.count {
         case 3:

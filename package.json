@@ -12,7 +12,6 @@
         "url": "https://github.com/ApolloHG/react-native-rich-text-editor/issues"
     },
     "main": "dist/index.js",
-    "module": "dist/index.js",
     "react-native": "src/index.ts",
     "types": "dist/index.d.ts",
     "exports": {
@@ -20,6 +19,26 @@
             "types": "./dist/index.d.ts",
             "react-native": "./src/index.ts",
             "default": "./dist/index.js"
+        },
+        "./viewer": {
+            "types": "./dist/viewer.d.ts",
+            "react-native": "./src/viewer.ts",
+            "default": "./dist/viewer.js"
+        },
+        "./schemas": {
+            "types": "./dist/schemas.d.ts",
+            "react-native": "./src/schemas.ts",
+            "default": "./dist/schemas.js"
+        },
+        "./document": {
+            "types": "./dist/document.d.ts",
+            "react-native": "./src/document.ts",
+            "default": "./dist/document.js"
+        },
+        "./editor": {
+            "types": "./dist/editor.d.ts",
+            "react-native": "./src/editor.ts",
+            "default": "./dist/editor.js"
         },
         "./app.plugin": "./app.plugin.js",
         "./app.plugin.js": "./app.plugin.js",
@@ -37,6 +56,7 @@
         "benchmark:rust:yrs:editing": "./rust/toolchain-cargo.sh bench --manifest-path rust/editor-core/Cargo.toml --bench perf_suite -- --filter yrs-editing",
         "benchmark:rust:yrs:editing:check": "node scripts/check-yrs-editing-semantics-benchmarks.mjs --run --baseline rust/editor-core/benches/baselines/yrs-editing-semantics.json",
         "benchmark:rust:yrs:quick": "./rust/toolchain-cargo.sh bench --manifest-path rust/editor-core/Cargo.toml --bench perf_suite -- --quick --filter yrs-foundation",
+        "benchmark:bundles": "node scripts/check-editor-bundles.mjs",
         "build": "node scripts/clean-dist.mjs && tsc -p tsconfig.build.json",
         "build:android:example": "npm run prebuild:example:android && cd example/android && bash ../../scripts/gradle-java-home.sh ./gradlew app:assembleDebug -x lint -x test --configure-on-demand --build-cache -PreactNativeDevServerPort=8081 -PreactNativeArchitectures=arm64-v8a",
         "build:android:library": "npm run prebuild:example:android && cd example/android && bash ../../scripts/gradle-java-home.sh ./gradlew :apollohg_react-native-rich-text-editor:compileDebugKotlin",
@@ -48,6 +68,7 @@
         "install:example:pods": "cd example/ios && pod install --no-repo-update",
         "install:ios-test-pods": "cd ios-tests && pod install --no-repo-update",
         "lint:android": "npm run prebuild:example:android && cd example/android && bash ../../scripts/gradle-java-home.sh ./gradlew :apollohg_react-native-rich-text-editor:lintDebug && node ../../scripts/assert-android-lint-clean.mjs ../../android/build/reports/lint-results-debug.xml",
+        "lint:js": "eslint --max-warnings 0 src",
         "lint:ios": "node scripts/swiftlint.mjs lint --strict",
         "lint:kotlin": "node scripts/ktlint.mjs",
         "notices:generate": "node scripts/generate-third-party-notices.mjs",
@@ -157,11 +178,15 @@
         "!src/__tests__",
         "!src/type-tests",
         "android/build.gradle",
+        "android/expand-native-libraries.gradle",
         "android/consumer-rules.pro",
+        "android/lint.xml",
         "android/expo",
         "!android/expo/build",
         "android/src/debug",
         "android/src/main",
+        "!android/src/main/custom-icons",
+        "scripts/subset-toolbar-icons.mjs",
         "android/src/release",
         "common/cpp",
         "ios/*.swift",

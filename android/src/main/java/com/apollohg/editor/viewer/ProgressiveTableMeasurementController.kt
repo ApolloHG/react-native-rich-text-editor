@@ -46,11 +46,8 @@ internal class ProgressiveTableMeasurementController(
         work = null
     }
 
-    val hasPendingMeasurements: Boolean get() = layout?.blocks?.any {
-        it.tableSurface?.hasPendingMeasurements ==
-            true
-    } ==
-        true
+    val hasPendingMeasurements: Boolean get() = layout?.hasPendingTableMeasurements == true
+    val canStart: Boolean get() = work == null && hasPendingMeasurements
 
     fun prepareCell(identity: String, sourceIndex: Int, revealViewportHeightPx: Int = 0) {
         val current = layout ?: return
@@ -73,7 +70,7 @@ internal class ProgressiveTableMeasurementController(
 
     fun prepareViewport(viewport: Rect): Boolean {
         val current = layout ?: return false
-        if (viewport.isEmpty) return false
+        if (viewport.isEmpty || !current.hasPendingTableMeasurements) return false
         var next = current
         do {
             val prior = next
@@ -105,11 +102,7 @@ internal class ProgressiveTableMeasurementController(
 
     fun start() {
         val current = layout ?: return
-        if (work != null ||
-            current.blocks.none { it.tableSurface?.hasPendingMeasurements == true }
-        ) {
-            return
-        }
+        if (!canStart) return
         val token = Work()
         work = token
         val task = Runnable {

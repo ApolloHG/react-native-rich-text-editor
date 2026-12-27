@@ -219,6 +219,8 @@
 		CF78CACCA5A4822DB3BE5DDD /* TableCellPreparationBenchmarkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B11EFF302E543E3FA9329E16 /* TableCellPreparationBenchmarkTests.swift */; };
 		CF81434F1BF8598ADBF2A46E /* prepared-prose-benchmark-config.json in Resources */ = {isa = PBXBuildFile; fileRef = C3845D8503B9EB586E692477 /* prepared-prose-benchmark-config.json */; };
 		CFD4E81EA2D422B4EF4A965E /* PreparedProseDrawingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83DF91687ACD8DF8B0E18736 /* PreparedProseDrawingView.swift */; };
+		E2A9AF69B14844EFA0223F58 /* PreparedProseDrawingView+Images.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27A8D6086E2F4B73B5593BBE /* PreparedProseDrawingView+Images.swift */; };
+		11EC46E76CF1457196D8E857 /* PreparedProseDrawingView+TableSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = E622ACA30B954BFDB1797F2B /* PreparedProseDrawingView+TableSelection.swift */; };
 		D0255A1CB5C5269435F4BD27 /* EditorV2Adapter+RenderState.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF90385603E6910AF5FBD647 /* EditorV2Adapter+RenderState.swift */; };
 		D17B0E9D27F7C430862D46C6 /* TableCellLayoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE957A655B01A1A5E604B925 /* TableCellLayoutStore.swift */; };
 		D340367204364FF8995B6F56 /* RenderBridge+BlockBoundaries.swift in Sources */ = {isa = PBXBuildFile; fileRef = D46B30B441BEB10E7B51C291 /* RenderBridge+BlockBoundaries.swift */; };
@@ -431,6 +433,8 @@
 		834E58EF73DACF4BB8CF6ACB /* NativeEditorExpoView+MentionRetry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativeEditorExpoView+MentionRetry.swift"; sourceTree = "<group>"; };
 		83930D0587BD5B049762E2C8 /* NativePerformanceTests+EditorMeasurements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NativePerformanceTests+EditorMeasurements.swift"; sourceTree = "<group>"; };
 		83DF91687ACD8DF8B0E18736 /* PreparedProseDrawingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreparedProseDrawingView.swift; sourceTree = "<group>"; };
+		27A8D6086E2F4B73B5593BBE /* PreparedProseDrawingView+Images.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PreparedProseDrawingView+Images.swift"; sourceTree = "<group>"; };
+		E622ACA30B954BFDB1797F2B /* PreparedProseDrawingView+TableSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PreparedProseDrawingView+TableSelection.swift"; sourceTree = "<group>"; };
 		854DB909429FEAFF0D6A7DE5 /* RichTextEditorViewTests+ThemeAndOverlays.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RichTextEditorViewTests+ThemeAndOverlays.swift"; sourceTree = "<group>"; };
 		86CC7730463131B0420F0B13 /* EditorTableInputTests+DragDrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EditorTableInputTests+DragDrop.swift"; sourceTree = "<group>"; };
 		8804394950FD037693E68E16 /* NativeSVGImageDecoder.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = NativeSVGImageDecoder.mm; sourceTree = "<group>"; };
@@ -750,6 +754,8 @@
 				11C18F38256B8A6BE56A18CF /* NativeSVGPreflight.mm */,
 				1AD539CD484BA0A5F6E873C5 /* PreparedCellShapeCatalog.swift */,
 				83DF91687ACD8DF8B0E18736 /* PreparedProseDrawingView.swift */,
+				27A8D6086E2F4B73B5593BBE /* PreparedProseDrawingView+Images.swift */,
+				E622ACA30B954BFDB1797F2B /* PreparedProseDrawingView+TableSelection.swift */,
 				073AA28E404CB1E78224E266 /* PreparedProseInstrumentation.swift */,
 				C4A498FA7F1B3DFE437AD093 /* PreparedProseLayout.swift */,
 				CCF83BC143D0A11E95F2C7A2 /* PreparedProseLayoutCache.swift */,
@@ -1481,6 +1487,8 @@
 				512B8F095CBF6793BD82B241 /* PreparedProseAccessibilityTests.swift in Sources */,
 				58E67A1A77AAA47A83219035 /* PreparedProseInlineNodeTests.swift in Sources */,
 				CFD4E81EA2D422B4EF4A965E /* PreparedProseDrawingView.swift in Sources */,
+				E2A9AF69B14844EFA0223F58 /* PreparedProseDrawingView+Images.swift in Sources */,
+				11EC46E76CF1457196D8E857 /* PreparedProseDrawingView+TableSelection.swift in Sources */,
 				9C9E0DA191DA7D5ACC454713 /* PreparedProseInstrumentation.swift in Sources */,
 				DAB688E56423DF3A525C7750 /* PreparedProseLayout.swift in Sources */,
 				AC4EC346C4C73FCADFCEB1F4 /* PreparedProseLayoutCache.swift in Sources */,

@@ -232,8 +232,8 @@ final class EditorLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         }
         return rect
     }
-    private(set) var blockquoteStripeDrawPassesForTesting: [[CGRect]] = []
-    private(set) var codeBlockDrawPassesForTesting: [[CGRect]] = []
+    private(set) var blockquoteStripeDrawPassesForTesting: [[CGRect]]?
+    private(set) var codeBlockDrawPassesForTesting: [[CGRect]]?
 
     func blockquoteStripeRectsForTesting(
         in textStorage: NSTextStorage,
@@ -279,11 +279,11 @@ final class EditorLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     }
 
     func resetBlockquoteStripeDrawPassesForTesting() {
-        blockquoteStripeDrawPassesForTesting.removeAll()
+        blockquoteStripeDrawPassesForTesting = []
     }
 
     func resetCodeBlockDrawPassesForTesting() {
-        codeBlockDrawPassesForTesting.removeAll()
+        codeBlockDrawPassesForTesting = []
     }
 
     override func drawGlyphs(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
@@ -304,7 +304,7 @@ final class EditorLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         let nsString = string as NSString
         var drawnParagraphStarts = Set<Int>()
         var drawnBlockquoteStarts = Set<Int>()
-        var drawnStripeRects: [CGRect] = []
+        var drawnStripeRects: [CGRect]? = blockquoteStripeDrawPassesForTesting == nil ? nil : []
 
         textStorage.enumerateAttribute(
             RenderBridgeAttributes.listMarkerContext,
@@ -358,11 +358,11 @@ final class EditorLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
                 stripeRect: stripeRect,
                 color: color
             )
-            drawnStripeRects.append(stripeRect)
+            drawnStripeRects?.append(stripeRect)
         }
 
-        if !drawnStripeRects.isEmpty {
-            blockquoteStripeDrawPassesForTesting.append(drawnStripeRects)
+        if let drawnStripeRects, !drawnStripeRects.isEmpty {
+            blockquoteStripeDrawPassesForTesting?.append(drawnStripeRects)
         }
     }
 
@@ -686,7 +686,7 @@ final class EditorLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         let characterRange = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
         let nsString = textStorage.string as NSString
         var drawnBlockStarts = Set<Int>()
-        var drawnCodeBlockRects: [CGRect] = []
+        var drawnCodeBlockRects: [CGRect]? = codeBlockDrawPassesForTesting == nil ? nil : []
 
         textStorage.enumerateAttribute(
             RenderBridgeAttributes.codeBlockBackgroundColor,
@@ -719,11 +719,11 @@ final class EditorLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
 
             color.setFill()
             UIBezierPath(roundedRect: rect, cornerRadius: radius).fill()
-            drawnCodeBlockRects.append(rect)
+            drawnCodeBlockRects?.append(rect)
         }
 
-        if !drawnCodeBlockRects.isEmpty {
-            codeBlockDrawPassesForTesting.append(drawnCodeBlockRects)
+        if let drawnCodeBlockRects, !drawnCodeBlockRects.isEmpty {
+            codeBlockDrawPassesForTesting?.append(drawnCodeBlockRects)
         }
     }
 

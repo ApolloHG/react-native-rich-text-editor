@@ -20,7 +20,7 @@ import android.text.style.UnderlineSpan
  * the Rust editor instead of directly inserting into the EditText.
  */
 internal fun EditorEditText.handleTextCommitImpl(text: String, newCursorPosition: Int = 1) {
-    val startedAt = System.nanoTime()
+    val startedAt = updateTraceNanos()
     if (!isEditable) {
         recordImeTraceForTesting("handleTextCommitNoop") {
             "reason=notEditable textLength=${text.length}"

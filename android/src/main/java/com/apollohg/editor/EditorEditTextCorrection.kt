@@ -10,7 +10,7 @@ internal fun EditorEditText.handleCompositionCommitImpl(
         if (rootTablePositionMap != null) restoreAuthorizedTextSnapshotForEditor()
         return
     }
-    val startedAt = System.nanoTime()
+    val startedAt = updateTraceNanos()
     if (!isEditable) {
         recordImeTraceForTesting("handleCompositionCommitNoop") {
             "reason=notEditable textLength=${text.length}"

@@ -227,6 +227,8 @@ internal data class PreparedProseLayout(
     }
 ) {
     internal val hasTableSurfaces: Boolean = blocks.any { it.tableSurface != null }
+    internal val hasPendingTableMeasurements: Boolean = hasTableSurfaces &&
+        blocks.any { it.tableSurface?.hasPendingMeasurements == true }
     internal val ownRetainedBytes: Long get() = retainedBytes - tableRetainedBytesAtPreparation
 
     internal val currentRetainedBytes: Long

@@ -130,7 +130,9 @@ internal fun EditorEditText.syncCurrentSelectionToRust() {
         }
         return
     }
-    onSetSelectionScalarInRustForTesting?.invoke(mappedSelection.first, mappedSelection.second)
+    if (BuildConfig.PREPARED_PROSE_INSTRUMENTATION) {
+        onSetSelectionScalarInRustForTesting?.invoke(mappedSelection.first, mappedSelection.second)
+    }
 }
 
 internal fun EditorEditText.currentScalarSelectionImpl(): Pair<Int, Int>? {

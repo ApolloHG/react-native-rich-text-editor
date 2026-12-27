@@ -265,7 +265,7 @@ class ProseViewerView @JvmOverloads constructor(
                 preparedArtifact?.let(anchor::restore)
             }
             val changed = tableMeasurements.prepareViewport(viewport)
-            if (!changed && tableMeasurements.hasPendingMeasurements &&
+            if (!changed && tableMeasurements.canStart &&
                 !tableMeasurementStartPosted
             ) {
                 tableMeasurementStartPosted = true
@@ -297,6 +297,7 @@ class ProseViewerView @JvmOverloads constructor(
             requestLayout()
         }
         preparedDrawingView.onInteractionActivated = { activatePreparedInteraction(it) }
+        preparedDrawingView.onVisibleImagesChanged = viewerImagePipeline::updateVisibleRect
         preparedDrawingView.onTableGeometryChanged = {
             reconcileVirtualAccessibilityFocus()
             notifyAccessibilitySubtreeChanged()
@@ -594,7 +595,9 @@ class ProseViewerView @JvmOverloads constructor(
         directMountedArtifact = null
     }
 
-    private fun configureImageGeneration(artifact: PreparedProseLayout) {
+    private fun requestVisibleImageAttachments() {
+        if (!isAttachedToWindow) return
+        val artifact = preparedArtifact ?: return
         val request = preparedRequest ?: return
         attachmentRevisions.beginSemanticGeneration(request.semanticGenerationIdentity)
         attachmentRevisions.admit(artifact.imageAttachments.size)
@@ -603,30 +606,7 @@ class ProseViewerView @JvmOverloads constructor(
             request.configuration.imagesEnabled,
             ImageLoadingPolicy.fromJson(request.configuration.imagePolicyJson)
         )
-    }
-
-    private fun requestVisibleImageAttachments() {
-        val artifact = preparedArtifact ?: return
-        if (!isAttachedToWindow || preparedDrawingView.visibility != View.VISIBLE ||
-            !preparedDrawingView.isShown
-        ) {
-            return
-        }
-        val visible = Rect()
-        if (!preparedDrawingView.getGlobalVisibleRect(visible) || visible.isEmpty) return
-        val location = IntArray(2)
-        preparedDrawingView.getLocationOnScreen(location)
-        visible.offset(-location[0], -location[1])
-        if (!visible.intersect(Rect(0, 0, preparedDrawingView.width, preparedDrawingView.height)) ||
-            visible.isEmpty
-        ) {
-            return
-        }
-        configureImageGeneration(artifact)
-        viewerImagePipeline.updateVisibleRect(
-            visible,
-            artifact.imageAttachments
-        )
+        preparedDrawingView.refreshVisibleImages()
     }
 
     private fun applyIntrinsicImageMetadata(
@@ -649,11 +629,6 @@ class ProseViewerView @JvmOverloads constructor(
         preparedRequest = request.copy(attachmentRevision = attachmentRevisions.revision)
         PreparedProseInstrumentation.invalidated(
             PreparedProseInstrumentation.InvalidationReason.ATTACHMENT
-        )
-        PreparedProseInstrumentation.retained(
-            PreparedProseInstrumentation.Owner.SIDECARS,
-            "direct-${System.identityHashCode(this)}",
-            attachmentRevisions.retainedPublicationBytesForTesting.toLong()
         )
         requestLayout()
     }
