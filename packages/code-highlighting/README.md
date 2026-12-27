@@ -30,7 +30,7 @@ Blocks over 64 KiB, lines over 4 KiB, or blocks over 1,000 lines fall back to or
 
 The core and all extensions share the same release version. Installing only the core does not install this extension or its native engine and grammar assets.
 
-Maintainers build from this repository with Rust 1.95.0, the seven mobile Rust targets, Xcode, Android NDK and cargo-ndk installed:
+Maintainers build from `packages/code-highlighting` after building the core TypeScript package. Install Rust 1.95.0 with the seven mobile targets and `llvm-tools-preview`, Xcode, the Android NDK and cargo-ndk.
 
 ```sh
 npm run build
@@ -38,6 +38,8 @@ npm run test:rust
 npm run build:native
 npm pack
 ```
+
+The npm package includes five compressed archives with a combined 10 MiB release budget. Gradle expands the requested Android ABIs. CocoaPods and Expo SwiftPM expand the device and simulator XCFramework using the matching core package.
 
 ## Licenses and attribution
 

@@ -1,80 +1,47 @@
 # Example App
 
-A local Expo SDK 57 app showing `@apollohg/react-native-rich-text-editor` as a single, full-screen document editor with every editor feature switched on.
+A local Expo app showing `@apollohg/react-native-rich-text-editor` as a full-screen document editor with a keyboard toolbar.
 
-The package requires Expo Modules, and Expo SDK 57 is the version tested in this repo.
+See [Run the example app](https://ahg.dev/docs/react-native-rich-text-editor/project/example/) for the complete build steps, including the local syntax highlighting package. The development dependencies are in [package.json](./package.json).
 
 ## What it shows
 
-One screen: a title bar, and the editor filling the rest of the screen with the toolbar attached to the keyboard.
+The editor fills the space below the title bar. Formatting controls sit above the keyboard.
 
-| Feature        | Where                                                                                                    |
-| -------------- | -------------------------------------------------------------------------------------------------------- |
-| Marks          | Bold, italic, underline, strikethrough buttons                                                           |
-| Headings       | A `menu` group offering levels 1 through 6                                                               |
-| Links          | The link button opens a URL sheet driven by `onRequestLink`; saving an empty URL removes the link        |
-| Images         | The image button opens the photo library through `onRequestImage`; picks are downscaled before insertion |
-| Lists          | A menu group with bullet, numbered, and task lists, indent and outdent                                   |
-| Task lists     | Public `withTaskListSchema` adds checklist nodes; tap a checkbox to toggle it, or use the list menu       |
-| Blocks         | Blockquote button, plus divider and line break in the insert menu                                        |
-| History        | Undo and redo at the end of the toolbar                                                                  |
-| Mentions       | Type `@` to see suggestions filtered by the query through `onQueryChange`                                |
-| Custom atoms   | The counter card is a React component inside the document; the insert menu's counter action adds another |
-| Image resizing | `allowImageResizing` is on, so a selected image shows native resize handles                              |
+| Feature        | Where                                                                                                     |
+| -------------- | --------------------------------------------------------------------------------------------------------- |
+| Marks          | Bold, italic, underline, strikethrough buttons                                                            |
+| Headings       | A `menu` group offering levels 1 through 6                                                                |
+| Links          | Open the `onRequestLink` sheet. Save an empty URL to remove the link.                                     |
+| Images         | The image button opens the photo library through `onRequestImage`. Picks are downscaled before insertion. |
+| Lists          | A menu group with bullet, numbered, and task lists, indent and outdent                                    |
+| Task lists     | Tap a checkbox to toggle a task added by `withTaskListSchema`, or use the list menu.                      |
+| Blocks         | Blockquote button, plus divider and line break in the insert menu                                         |
+| History        | Undo and redo at the end of the toolbar                                                                   |
+| Mentions       | Type `@` to see suggestions filtered by the query through `onQueryChange`                                 |
+| Custom atoms   | The counter card is a React component inside the document. The insert menu adds another.                  |
+| Image resizing | `allowImageResizing` is on, so a selected image shows native resize handles                               |
 
-**Not covered:** Yjs collaboration. `useYjsCollaboration` needs a running sync server, so it is out of scope here. See the [Collaboration Guide](https://github.com/apollohg/react-native-rich-text-editor/wiki/Collaboration).
+The example runs locally. For a shared room, see [Collaborate over Yjs](https://ahg.dev/docs/react-native-rich-text-editor/advanced/collaboration/).
 
 ## Layout
 
 ```
 App.tsx                      Screen composition, editor wiring, image picking
 content.ts                   Initial document (JSON), mention suggestions, toolbar items
-theme.ts                     The one palette, spacing scale, editor and mention themes
-components/CounterCard.tsx   The custom atom node and its React component
+theme.ts                     Palette, spacing scale, editor and mention themes
+documentNodes.ts             Status values and transitions
+statusExtension.ts           Inline status schema, styles and press handling
+tableContent.ts              Table fixtures
+components/CounterCard.tsx   Counter atom, component and insertion command
 components/LinkEditorModal.tsx  URL sheet driven by onRequestLink
 ```
 
-## Install
+## Development
 
-From the repository root:
+Follow the [build and launch guide](https://ahg.dev/docs/react-native-rich-text-editor/project/example/#prepare-the-checkout) for the first run. The app links both packages from this checkout and requires a native build. Expo Go cannot load them.
 
-```sh
-cd example
-npm install
-```
-
-## Prebuild
-
-This package contains native code, so generate the native projects before building:
-
-```sh
-npm run prebuild
-```
-
-This runs Expo Prebuild in clean, non-installing mode. The generated `ios/` and `android/` directories are ignored, disposable, and must not contain source changes. Put native configuration in `app.config.ts` or the package config plugin.
-
-The `ios` and `android` run commands prebuild their platform automatically. Run `npm run prebuild` directly when both projects are needed. Android device-test settings belong in the ignored `example/.android-device-test.env` file so regeneration cannot delete them.
-
-## Run
-
-From the repository root:
-
-```sh
-npm run run:example:ios
-npm run run:example:android
-```
-
-Or directly inside `example/`:
-
-```sh
-npm run ios
-npm run android
-```
-
-## Notes
-
-- This package contains native code, so use a development build, not Expo Go.
-- The example app depends on the local package via `file:..` and resolves its types from `dist/`, so run the package build after changing `src/`.
-- If you change native code or Rust bindings, rebuild the app after updating the package binaries.
-- If the native build fails after pulling new changes, try running prebuild again.
-- The editor uses `heightBehavior="fixed"` and scrolls internally. On iOS the sheet keeps its full height and the native editor adjusts its bottom scroll inset for keyboard overlap and reveals the selection; on Android the activity's resize behavior shrinks the window instead.
+- For JavaScript changes, run `npm run start:example` from the repository root. Rebuild the package declarations after changing public types.
+- After changing native code or Rust bindings, rebuild the affected libraries and the app.
+- Prebuild regenerates `example/ios/` and `example/android/`. Put native configuration in `app.config.ts` or the config plugin. Keep Android device test settings in the ignored `example/.android-device-test.env`.
+- With `heightBehavior="fixed"`, the editor scrolls internally. iOS keeps the sheet at full height and adjusts the scroll inset to reveal the selection. Android resizes the activity window.
