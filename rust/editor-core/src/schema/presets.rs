@@ -13,7 +13,10 @@ pub(crate) const TASK_ITEM_NODE_NAME: &str = "taskItem";
 /// Node names: doc, paragraph, blockquote, codeBlock, bulletList, orderedList,
 ///             listItem, taskList, taskItem, hardBreak, horizontalRule, image, text.
 /// Mark names: bold, italic, underline, strike, code, link.
-#[cfg(any(test, feature = "table-interop"))]
+#[cfg_attr(
+    not(any(test, feature = "table-interop")),
+    allow(dead_code, reason = "standalone perf_release example")
+)]
 pub fn tiptap_schema() -> Schema {
     build_schema(NamingConvention::CamelCase)
 }
@@ -230,10 +233,6 @@ mod tabled {
 }
 
 enum NamingConvention {
-    #[cfg_attr(
-        not(any(test, feature = "table-interop")),
-        expect(dead_code, reason = "interop preset")
-    )]
     CamelCase,
     SnakeCase,
 }
