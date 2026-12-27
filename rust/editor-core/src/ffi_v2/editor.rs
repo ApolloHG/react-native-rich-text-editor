@@ -22,8 +22,9 @@
 use serde_json::value::RawValue;
 
 use crate::boundary::{
-    deserialize_non_null_option, parse_json_value_stack_safe, BoundaryError, BoundedInput,
-    InputKind, ResourceLimitOverrides, ResourceLimits, HARD_MAX_DOCUMENT_DEPTH,
+    deserialize_non_null_option, deserialize_non_null_raw_value,
+    deserialize_required_non_null_raw_value, parse_json_value_stack_safe, BoundaryError,
+    BoundedInput, InputKind, ResourceLimitOverrides, ResourceLimits, HARD_MAX_DOCUMENT_DEPTH,
     HARD_MAX_INPUT_BYTES,
 };
 use crate::document_api::DocumentApiFacade;
@@ -31,14 +32,13 @@ use crate::native_transaction_bridge::{
     HistoryModeEnvelope, NativeBridgeOutcome, NativeTransactionBridge,
 };
 use crate::registry;
+use crate::serialize::MarkdownFlavor;
 use crate::session::{
     CollaborationLimitOverrides, CollaborationLimits, EditorInitialization, EditorSession,
     EditorSessionConfig, ErrorDomain, InitialContent, InitialSelection, SessionError,
 };
 use crate::viewer::FfiViewerSourceKind;
-use crate::yrs_engine::{
-    DocumentScope, EditingLimitOverrides, EditingLimits, EngineRenderState, ReplacementHistory,
-};
+use crate::yrs_engine::{DocumentScope, EditingLimitOverrides, EditingLimits, EngineRenderState};
 
 use super::snapshot::SnapshotMetadataEnvelope;
 use super::types::{
@@ -216,7 +216,12 @@ struct ReplaceDocumentEnvelope<'a> {
     request_id: u64,
     #[serde(default, borrow, deserialize_with = "deserialize_non_null_raw_value")]
     set_json: Option<&'a RawValue>,
+    #[serde(default, deserialize_with = "deserialize_non_null_option")]
     set_html: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_non_null_option")]
+    set_markdown: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_non_null_option")]
+    flavor: Option<MarkdownFlavor>,
     history: HistoryModeEnvelope,
 }
 
@@ -279,19 +284,6 @@ struct InitializationProbe {
     kind: InitializationKind,
 }
 
-fn deserialize_non_null_raw_value<'de, D>(
-    deserializer: D,
-) -> Result<Option<&'de RawValue>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    let raw = <&RawValue as serde::Deserialize>::deserialize(deserializer)?;
-    if raw.get() == "null" {
-        return Err(serde::de::Error::custom("null is not allowed"));
-    }
-    Ok(Some(raw))
-}
-
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct LocalEmptyInitialization {
@@ -325,6 +317,19 @@ struct LocalHtmlInitialization<'a> {
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct LocalMarkdownInitialization<'a> {
+    #[serde(rename = "type")]
+    _kind: InitializationKind,
+    #[serde(borrow)]
+    markdown: &'a RawValue,
+    #[serde(default)]
+    flavor: MarkdownFlavor,
+    #[serde(default, deserialize_with = "deserialize_non_null_option")]
+    selection: Option<InitialSelection>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct RoomInitialization {
     #[serde(rename = "type")]
     _kind: InitializationKind,
@@ -340,20 +345,8 @@ enum InitializationKind {
     LocalEmpty,
     LocalJson,
     LocalHtml,
+    LocalMarkdown,
     Room,
-}
-
-fn deserialize_required_non_null_raw_value<'de, D>(
-    deserializer: D,
-) -> Result<&'de RawValue, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    let raw = <&RawValue as serde::Deserialize>::deserialize(deserializer)?;
-    if raw.get() == "null" {
-        return Err(serde::de::Error::custom("null is not allowed"));
-    }
-    Ok(raw)
 }
 
 #[uniffi::export]
@@ -402,7 +395,14 @@ fn create_impl(config_json: &str, snapshot_state: Option<Vec<u8>>) -> Result<Str
         } => resolve_local_document(config_json, FfiViewerSourceKind::Html, source)
             .map(|resolved| resolved.schema)
             .map_err(ffi_error)?,
-        EditorInitialization::Room { .. } => {
+        EditorInitialization::Local {
+            initial_content: InitialContent::Markdown(..),
+        }
+        | EditorInitialization::LocalScoped {
+            initial_content: InitialContent::Markdown(..),
+            ..
+        }
+        | EditorInitialization::Room { .. } => {
             resolve_configured_create_schema(&config).map_err(ffi_error)?
         }
     };
@@ -520,17 +520,11 @@ pub fn editor_v2_get_document_is_empty(editor_id: String) -> FfiJsonResult {
 #[uniffi::export]
 pub fn editor_v2_get_document_markdown(editor_id: String, flavor: Option<String>) -> FfiJsonResult {
     json_result(with_editor(&editor_id, |session| {
-        let flavor = match flavor.as_deref() {
-            None | Some("commonmark") => crate::serialize::MarkdownFlavor::Commonmark,
-            Some("gfm") => crate::serialize::MarkdownFlavor::Gfm,
-            _ => {
-                return Err(BoundaryError::new(
-                    "CONFIG_INVALID",
-                    "Markdown flavor must be commonmark or gfm",
-                )
-                .into())
-            }
-        };
+        let flavor = flavor
+            .map(MarkdownFlavor::try_from)
+            .transpose()
+            .map_err(|message| BoundaryError::new("CONFIG_INVALID", message))?
+            .unwrap_or_default();
         let markdown = session.get_markdown(flavor)?;
         let result = serde_json::json!({ "markdown": markdown }).to_string();
         let limit = session.engine.editing_limits().max_derived_output_bytes;
@@ -565,18 +559,14 @@ pub fn editor_v2_replace_document(editor_id: String, request_json: String) -> Ff
     let result = json_result(with_editor_request_envelope(&editor_id, |session| {
         let envelope: ReplaceDocumentEnvelope<'_> = parse_request_envelope(session, &request_json)?;
         admit_version(envelope.version, envelope.request_id)?;
-        let request_id = envelope.request_id;
-        let history = ReplacementHistory::from(envelope.history);
-        let commit = match (envelope.set_json, envelope.set_html) {
-            (Some(json), None) => session.replace_document_json(request_id, json.get(), history)?,
-            (None, Some(html)) => session.replace_document_html(request_id, &html, history)?,
-            _ => {
-                return Err(config_invalid(
-                    Some(request_id),
-                    "replace requests carry exactly one of setJson or setHtml",
-                ));
-            }
-        };
+        let commit = NativeTransactionBridge::new(session).replace_document(
+            envelope.request_id,
+            envelope.history.into(),
+            envelope.set_json.map(RawValue::get),
+            envelope.set_html.as_deref(),
+            envelope.set_markdown.as_deref(),
+            envelope.flavor,
+        )?;
         Ok(serde_json::json!({
             "changed": commit.changed,
             "documentRevision": decimal_u64(commit.document_revision),

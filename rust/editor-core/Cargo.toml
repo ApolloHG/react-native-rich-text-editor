@@ -27,12 +27,12 @@ html5ever = "0.29.1"
 ego-tree = "0.9"
 regex = "1"
 memchr = "2"
+pulldown-cmark = { version = "0.13.4", default-features = false, features = ["html"] }
 sha2 = "0.10"
 yrs = { version = "=0.28.2", features = ["sync"] }
 base64 = "0.22"
 
 [dev-dependencies]
-pulldown-cmark = { version = "0.13.4", default-features = false, features = ["html"] }
 proptest = "1"
 
 [build-dependencies]

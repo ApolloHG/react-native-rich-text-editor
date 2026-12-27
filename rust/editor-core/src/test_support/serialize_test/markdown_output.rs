@@ -1,14 +1,7 @@
 use crate::serialize::{to_markdown, MarkdownFlavor};
 
 fn markdown_render(markdown: &str, flavor: MarkdownFlavor) -> String {
-    let options = match flavor {
-        MarkdownFlavor::Commonmark => pulldown_cmark::Options::empty(),
-        MarkdownFlavor::Gfm => {
-            pulldown_cmark::Options::ENABLE_TABLES
-                | pulldown_cmark::Options::ENABLE_TASKLISTS
-                | pulldown_cmark::Options::ENABLE_STRIKETHROUGH
-        }
-    };
+    let options = flavor.parser_options();
     let mut html = String::new();
     pulldown_cmark::html::push_html(
         &mut html,
@@ -25,15 +18,14 @@ fn markdown_from_json(json: serde_json::Value, schema: &Schema, flavor: Markdown
 fn markdown_roundtrip(json: serde_json::Value, schema: &Schema, flavor: MarkdownFlavor) -> String {
     let document = from_prosemirror_json(&json, schema, UnknownTypeMode::Error).unwrap();
     let markdown = to_markdown(&document, schema, flavor);
-    let html = markdown_render(&markdown, flavor);
-    let formatting_newlines = regex::Regex::new(r"(<!--.*?-->|<(?:/?(?:p|h[1-6]|blockquote|ol|ul|li|hr|table|thead|tbody|tr|th|td|pre)|br)[^>]*>)\n").unwrap();
-    let compact = formatting_newlines.replace_all(&html, "$1");
-    let parsed = from_html(
-        compact.trim_end_matches('\n'),
+    let html = crate::serialize::markdown_in::markdown_to_html(
+        &markdown,
         schema,
-        &FromHtmlOptions::default(),
+        flavor,
+        crate::yrs_engine::EditingLimits::default().max_derived_output_bytes,
     )
     .unwrap();
+    let parsed = from_html(&html, schema, &FromHtmlOptions::default()).unwrap();
     fn sort_marks(value: &mut serde_json::Value) {
         match value {
             serde_json::Value::Object(object) => {
@@ -224,7 +216,7 @@ fn markdown_code_delimiters_and_languages_do_not_change_code() {
             MarkdownFlavor::Commonmark,
         );
     }
-    let markdown = markdown_from_json(
+    let markdown = markdown_roundtrip(
         serde_json::json!({"type":"doc", "content":[{"type":"codeBlock", "attrs":{"language":"rust"}, "content":[{"type":"text", "text":"```\nlet x = `value`;\n"}]}]}),
         &schema(),
         MarkdownFlavor::Commonmark,
@@ -247,7 +239,7 @@ fn markdown_links_and_images_escape_destinations_and_metadata() {
         {"type":"image", "attrs":{"src":"https://example.org/a(b).png", "alt":"a [picture]", "title":"quoted \"title\""}},
         {"type":"image", "attrs":{"src":"https://example.org/sized.png", "width":200, "height":100}}
     ]});
-    let markdown = markdown_from_json(json, &schema(), MarkdownFlavor::Commonmark);
+    let markdown = markdown_roundtrip(json, &schema(), MarkdownFlavor::Commonmark);
     assert!(markdown.contains("[**click"), "{markdown}");
     assert!(markdown.contains("!["), "{markdown}");
     assert!(markdown.contains("<img"), "{markdown}");
@@ -275,13 +267,13 @@ fn markdown_links_and_images_escape_destinations_and_metadata() {
 #[test]
 fn markdown_gfm_tasks_and_commonmark_html_fallback_preserve_checked_state() {
     let json = tiptap_task_json();
-    let gfm = markdown_from_json(json.clone(), &schema(), MarkdownFlavor::Gfm);
+    let gfm = markdown_roundtrip(json.clone(), &schema(), MarkdownFlavor::Gfm);
     assert!(gfm.starts_with("- [x] **Done**\n"), "{gfm}");
     assert!(gfm.contains("- [ ] Next"), "{gfm}");
     let html = markdown_render(&gfm, MarkdownFlavor::Gfm);
     assert!(html.contains("type=\"checkbox\" checked=\"\""), "{html}");
     assert_eq!(
-        markdown_from_json(json, &schema(), MarkdownFlavor::Commonmark),
+        markdown_roundtrip(json, &schema(), MarkdownFlavor::Commonmark),
         TIPTAP_TASK_HTML
     );
 }

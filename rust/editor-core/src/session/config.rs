@@ -3,6 +3,7 @@ pub(crate) enum InitialContent {
     Empty,
     Json(String),
     Html(String),
+    Markdown(String, crate::serialize::MarkdownFlavor),
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]

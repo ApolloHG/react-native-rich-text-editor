@@ -34,6 +34,7 @@ import {
 } from './NativeEditorCreateJson';
 import { type NativeEditorCreateConfig } from './NativeEditorTypes';
 import { normalizeInputRules } from './InputRuleNormalization';
+import { resolveMarkdownFlavor } from './MarkdownOptions';
 import { requireV2Bytes, invalidV2RequestError } from './NativeEditorResultNormalization';
 
 export function normalizeV2CreatePolicy(value: unknown): Record<string, unknown> {
@@ -246,6 +247,24 @@ export function buildV2CreateRequestUnchecked(config: NativeEditorCreateConfig):
             localJson.json = normalizeV2JsonValue(json, 'localJson initialization', jsonTraversal);
             copyV2InitialSelection(initialization, localJson);
             envelope.initialization = localJson;
+            break;
+        }
+
+        case 'localMarkdown': {
+            const markdown = ownV2CreateValue(initialization, 'markdown');
+
+            if (typeof markdown !== 'string') {
+                throw invalidV2CreateRequestError(
+                    'NativeEditorBridge: invalid localMarkdown initialization for v2 create'
+                );
+            }
+
+            const localMarkdown = emptyV2CreateRecord();
+            localMarkdown.type = initializationType;
+            localMarkdown.markdown = markdown;
+            localMarkdown.flavor = resolveMarkdownFlavor(ownV2CreateValue(initialization, 'flavor'));
+            copyV2InitialSelection(initialization, localMarkdown);
+            envelope.initialization = localMarkdown;
             break;
         }
 

@@ -1,4 +1,8 @@
-import { requireMarkdownFlavor } from './MarkdownExportOptions';
+import {
+    requireMarkdownFlavor,
+    requireMarkdownSource,
+    resolveMarkdownFlavor,
+} from './MarkdownOptions';
 import { requireBlockSeparator } from './TextContentOptions';
 import {
     type NativeEditorErrorBase,
@@ -69,6 +73,32 @@ import {
     serializeLocalAwarenessIntent,
     validateLocalAwarenessIntent,
 } from './NativeEditorLocalAwareness';
+
+function replacementPayload(request: NativeEditorReplaceDocumentRequest): Record<string, unknown> {
+    const {
+        setJson,
+        setHtml,
+        setMarkdown,
+        flavor,
+        history,
+    } = request;
+
+    if (setMarkdown !== undefined || flavor !== undefined) {
+        if (setMarkdown === undefined || setJson !== undefined || setHtml !== undefined) {
+            throw invalidV2RequestError(
+                'NativeEditorBridge: Markdown replacement requires only setMarkdown and an optional flavor'
+            );
+        }
+
+        return {
+            setMarkdown: requireMarkdownSource(setMarkdown),
+            flavor: resolveMarkdownFlavor(flavor),
+            history,
+        };
+    }
+
+    return { setJson, setHtml, history };
+}
 
 /**
  * Typed imperative v2 bridge bound to one decimal-string editor id. Every
@@ -346,19 +376,19 @@ export class NativeEditorDocumentBridge {
         return { anchor, head };
     }
 
+    private rememberViewReset(
+        payload: Record<string, unknown>,
+        result: NativeEditorCommitInfo | NativeEditorMutationOutcome
+    ): void {
+        this._pendingViewReset =
+            payload.history === 'resetAndClear' && 'documentRevision' in result
+                ? { json: JSON.stringify({ ...payload, documentRevision: result.documentRevision }) }
+                : null;
+    }
+
     replaceDocument(request: NativeEditorReplaceDocumentRequest): NativeEditorCommitInfo {
         this.assertAlive();
-        const payload: Record<string, unknown> = {};
-
-        if (request.setJson !== undefined) {
-            payload.setJson = request.setJson;
-        }
-
-        if (request.setHtml !== undefined) {
-            payload.setHtml = request.setHtml;
-        }
-
-        payload.history = request.history;
+        const payload = replacementPayload(request);
         const requestJson = this.buildEnvelopeJson(payload);
 
         const result = this.callV2(
@@ -366,13 +396,7 @@ export class NativeEditorDocumentBridge {
             normalizeNativeEditorV2CommitValue
         );
 
-        if (request.history === 'resetAndClear' && 'documentRevision' in result) {
-            this._pendingViewReset = {
-                json: JSON.stringify({ ...payload, documentRevision: result.documentRevision }),
-            };
-        } else {
-            this._pendingViewReset = null;
-        }
+        this.rememberViewReset(payload, result);
 
         return result;
     }
@@ -407,17 +431,7 @@ export class NativeEditorDocumentBridge {
 
     applyLocalApi(request: NativeEditorLocalApiRequest): NativeEditorMutationOutcome {
         this.assertAlive();
-        const payload: Record<string, unknown> = {};
-
-        if (request.setJson !== undefined) {
-            payload.setJson = request.setJson;
-        }
-
-        if (request.setHtml !== undefined) {
-            payload.setHtml = request.setHtml;
-        }
-
-        payload.history = request.history;
+        const payload = replacementPayload(request);
         const requestJson = this.buildEnvelopeJson(payload, request.baseDocumentRevision);
 
         const result = this.callV2(
@@ -425,13 +439,7 @@ export class NativeEditorDocumentBridge {
             normalizeNativeEditorV2MutationOutcomeValue
         );
 
-        if (request.history === 'resetAndClear' && 'documentRevision' in result) {
-            this._pendingViewReset = {
-                json: JSON.stringify({ ...payload, documentRevision: result.documentRevision }),
-            };
-        } else {
-            this._pendingViewReset = null;
-        }
+        this.rememberViewReset(payload, result);
 
         return result;
     }

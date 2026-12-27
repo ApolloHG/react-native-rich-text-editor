@@ -1,3 +1,4 @@
+use super::{MarkdownFlavor, CODE_LANGUAGE_ATTR, TASK_CHECKED_MARKER, TASK_UNCHECKED_MARKER};
 use crate::model::{Document, Node};
 use crate::schema::{NodeRole, Schema};
 use crate::tables::{
@@ -15,20 +16,10 @@ const CONTAINER_BOUNDARY: &str = "<!-- -->";
 const BULLET_MARKER: &str = "- ";
 const THEMATIC_BREAK: &str = "---";
 const BLOCKQUOTE_PREFIX: &str = "> ";
-const TASK_CHECKED_MARKER: &str = "[x] ";
-const TASK_UNCHECKED_MARKER: &str = "[ ] ";
 const TABLE_DELIMITER_CELL: &str = "---";
 const MIN_CODE_FENCE_LENGTH: usize = 3;
 const MAX_ORDERED_MARKER: u64 = 999_999_999;
 const ORDERED_START_ATTR: &str = "start";
-const CODE_LANGUAGE_ATTR: &str = "language";
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum MarkdownFlavor {
-    #[default]
-    Commonmark,
-    Gfm,
-}
 
 #[derive(Clone, Copy)]
 enum BlockKind {

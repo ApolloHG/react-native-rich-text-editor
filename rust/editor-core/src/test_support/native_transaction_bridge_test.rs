@@ -589,6 +589,46 @@ fn captured_updates_converge_on_a_twin_replica_across_all_durable_paths() {
     .unwrap();
     drain_and_replay("reset (ResetAndClear)");
 
+    bridge::submit_local_api(
+        id,
+        &serde_json::json!({
+            "version": 1,
+            "requestId": "97",
+            "baseDocumentRevision": revision(id).to_string(),
+            "setMarkdown": "# Plan\n\n**Draft**",
+            "history": "undoableBoundary",
+        })
+        .to_string(),
+    )
+    .unwrap();
+    drain_and_replay("Markdown replacement");
+
+    set_transport_state_for_test(id, TransportState::Synchronized).unwrap();
+    let before = bridge::session_audit(id).unwrap();
+    let error = bridge::submit_local_api(
+        id,
+        &serde_json::json!({
+            "version": 1,
+            "requestId": "98",
+            "baseDocumentRevision": revision(id).to_string(),
+            "setMarkdown": "# Overwrite",
+            "history": "resetAndClear",
+        })
+        .to_string(),
+    )
+    .unwrap_err();
+    assert_atomic_rejection(id, &before, &error, "WHOLE_DOCUMENT_REPLACEMENT_CONNECTED");
+    bridge::submit_command(
+        id,
+        &command_envelope(
+            99,
+            revision(id),
+            serde_json::json!({"type":"insertContentMarkdown", "markdown":"~~old~~", "flavor":"gfm"}),
+        ),
+    )
+    .unwrap();
+    drain_and_replay("Markdown insertion into a synchronized room");
+
     bridge::destroy_session(id);
 }
 

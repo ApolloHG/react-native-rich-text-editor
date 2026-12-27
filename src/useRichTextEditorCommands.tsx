@@ -15,6 +15,7 @@ import { normalizeTableCommand } from './TableNormalization';
 import { type TableCommand } from './TableTypes';
 import {
     type DocumentJSON,
+    type MarkdownImportOptions,
     type NativeEditorCommandRequest,
     type NativeEditorDocumentHandle,
 } from './NativeEditorBridge';
@@ -32,6 +33,7 @@ import { type RichTextEditorRef, type RichTextEditorCaretRect } from './RichText
 import { activeTextColor, SET_TEXT_COLOR_COMMAND } from './TextColor';
 import { canonicalEditorColor } from './EditorStyleSheetNormalization';
 import { warnUndeclaredNodeTypes } from './schemaNodeTypeWarning';
+import { requireMarkdownFlavor, requireMarkdownSource } from './MarkdownOptions';
 
 const MUTATION_REJECTED_MESSAGE = 'NativeRichTextEditor: mutation rejected while editable is false';
 const ENGINE_NOT_READY_MESSAGE = 'NativeRichTextEditor: the editor document is not ready';
@@ -557,6 +559,16 @@ export function useRichTextEditorCommands(
         [ applyEngineCommand ]
     );
 
+    const commandInsertContentMarkdown = useCallback(
+        (markdown: string, options?: MarkdownImportOptions) =>
+            applyEngineCommand({
+                type: 'insertContentMarkdown',
+                markdown: requireMarkdownSource(markdown),
+                flavor: requireMarkdownFlavor(options),
+            }),
+        [ applyEngineCommand ]
+    );
+
     const commandInsertContentJson = useCallback(
         (doc: DocumentJSON) => {
             if (__DEV__) {
@@ -644,8 +656,10 @@ export function useRichTextEditorCommands(
             insertText: commandInsertText,
             insertContentHtml: commandInsertContentHtml,
             insertContentJson: commandInsertContentJson,
+            insertContentMarkdown: commandInsertContentMarkdown,
             setContent: document.setContent,
             setContentJson: document.setContentJson,
+            setContentMarkdown: document.setContentMarkdown,
             clearContent: document.clearContent,
             getContent: document.getContent,
             getContentJson: document.getContentJson,
@@ -689,8 +703,10 @@ export function useRichTextEditorCommands(
             commandInsertText,
             commandInsertContentHtml,
             commandInsertContentJson,
+            commandInsertContentMarkdown,
             document.setContent,
             document.setContentJson,
+            document.setContentMarkdown,
             document.clearContent,
             document.getContent,
             document.getContentJson,

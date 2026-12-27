@@ -277,7 +277,7 @@ fn build_config(
         InitializationKind::LocalHtml => {
             let initialization: LocalHtmlInitialization<'_> =
                 parse_create_json(initialization_json.get())?;
-            let html = materialize_html(initialization.html, &resource_limits)?;
+            let html = materialize_string(initialization.html, InputKind::Html, &resource_limits)?;
             let initial_selection = initialization.selection.unwrap_or_default();
             let initialization = match initialization.snapshot_scope {
                 Some(scope) => {
@@ -297,6 +297,22 @@ fn build_config(
                 },
             };
             (initialization, initial_selection, false)
+        }
+        InitializationKind::LocalMarkdown => {
+            let initialization: LocalMarkdownInitialization<'_> =
+                parse_create_json(initialization_json.get())?;
+            let markdown = materialize_string(
+                initialization.markdown,
+                InputKind::Markdown,
+                &resource_limits,
+            )?;
+            (
+                EditorInitialization::Local {
+                    initial_content: InitialContent::Markdown(markdown, initialization.flavor),
+                },
+                initialization.selection.unwrap_or_default(),
+                false,
+            )
         }
         InitializationKind::Room => {
             let initialization: RoomInitialization = parse_create_json(initialization_json.get())?;
@@ -354,19 +370,23 @@ fn materialize_raw_payload(
     Ok(input.as_str().to_owned())
 }
 
-fn materialize_html(raw: &RawValue, limits: &ResourceLimits) -> Result<String, SessionError> {
+fn materialize_string(
+    raw: &RawValue,
+    kind: InputKind,
+    limits: &ResourceLimits,
+) -> Result<String, SessionError> {
     let json = raw.get();
     if let Some(unescaped) = json
         .strip_prefix('"')
         .and_then(|value| value.strip_suffix('"'))
         .filter(|value| !value.as_bytes().contains(&b'\\'))
     {
-        let input = BoundedInput::new(unescaped, InputKind::Html, limits)?;
+        let input = BoundedInput::new(unescaped, kind, limits)?;
         return Ok(input.as_str().to_owned());
     }
-    let html: String = parse_create_json(json)?;
-    BoundedInput::new(&html, InputKind::Html, limits)?;
-    Ok(html)
+    let source: String = parse_create_json(json)?;
+    BoundedInput::new(&source, kind, limits)?;
+    Ok(source)
 }
 
 fn admit_snapshot_state(encoded_state: &[u8], limits: &ResourceLimits) -> Result<(), SessionError> {

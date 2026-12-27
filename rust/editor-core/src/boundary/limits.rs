@@ -143,7 +143,9 @@ impl ResourceLimits {
         match kind {
             InputKind::CollaborationMessage => self.max_collaboration_message_bytes,
             InputKind::EncodedState => self.max_encoded_state_bytes,
-            InputKind::Config | InputKind::DocumentJson | InputKind::Html => self.max_input_bytes,
+            InputKind::Config | InputKind::DocumentJson | InputKind::Html | InputKind::Markdown => {
+                self.max_input_bytes
+            }
         }
     }
 }
@@ -209,6 +211,7 @@ pub enum InputKind {
     Config,
     DocumentJson,
     Html,
+    Markdown,
     #[allow(dead_code)]
     CollaborationMessage,
     #[allow(dead_code)]

@@ -329,13 +329,7 @@ internal class EditorV2Adapter private constructor(
             null
         }
         if (reset == null || reset.optString("history") != "resetAndClear" ||
-            reset.keys().asSequence().toSet() !=
-            setOf(
-                "history",
-                "documentRevision",
-                if (reset.has("setJson")) "setJson" else "setHtml"
-            ) ||
-            (reset.opt("setJson") !is JSONObject && reset.opt("setHtml") !is String) ||
+            !hasResetContent(reset) ||
             canonicalV2U64(reset.opt("documentRevision") as? String) == null
         ) {
             emit(contractError("external reset intent is malformed"))
@@ -343,6 +337,19 @@ internal class EditorV2Adapter private constructor(
         }
         return reset
     }
+
+    private fun hasResetContent(reset: JSONObject): Boolean =
+        when (reset.keys().asSequence().toSet() - setOf("history", "documentRevision")) {
+            setOf("setJson") -> reset.opt("setJson") is JSONObject
+
+            setOf("setHtml") -> reset.opt("setHtml") is String
+
+            setOf("setMarkdown", "flavor") ->
+                reset.opt("setMarkdown") is String &&
+                    reset.opt("flavor") in setOf("commonmark", "gfm")
+
+            else -> false
+        }
 
     internal fun validateExternalReset(resetJson: String): Boolean =
         parseExternalReset(resetJson) != null

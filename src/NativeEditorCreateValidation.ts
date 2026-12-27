@@ -54,10 +54,13 @@ export const V2_CREATE_COLLABORATION_LIMIT_KEYS = new Set([
     'maxPendingDependencyUpdateWork',
 ]);
 
+export const MARKDOWN_SEED_KEYS = new Set([ 'markdown', 'flavor' ]);
+
 export const V2_CREATE_INITIALIZATION_KEYS: Readonly<Record<string, ReadonlySet<string>>> = {
     localEmpty: new Set([ 'type' ]),
     localJson: new Set([ 'type', 'json', 'selection' ]),
     localHtml: new Set([ 'type', 'html', 'snapshotScope', 'selection' ]),
+    localMarkdown: new Set([ 'type', ...MARKDOWN_SEED_KEYS, 'selection' ]),
     room: new Set([ 'type', 'documentId', 'lineageId', 'snapshot' ]),
 };
 

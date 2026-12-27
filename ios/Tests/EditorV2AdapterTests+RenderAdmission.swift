@@ -64,6 +64,22 @@ extension EditorV2AdapterTests {
         XCTAssertEqual(adapter.renderUpdateCallCountForTesting, calls + 1)
     }
 
+    func testMarkdownResetPreservesFlavorWhenNativeTypingRacesTheViewUpdate() throws {
+        let adapter = makeAdapter(configJson: ##"{"initialization":{"type":"localMarkdown","markdown":"# Notes"}}"##)
+        let owner = UUID()
+        adapter.claimNativeBindingIfUnowned(token: owner)
+        defer { adapter.releaseNativeBindingOwner(token: owner) }
+        XCTAssertEqual(renderedText(adapter.initialUpdateJSON()), "Notes")
+        let reset = #"{"history":"resetAndClear","documentRevision":"\#(adapter.baseDocumentRevision)","setMarkdown":"~~old~~","flavor":"gfm"}"#
+        XCTAssertTrue(adapter.validateExternalReset(reset))
+        XCTAssertNotNil(adapter.insertText("x", atScalar: 0))
+        XCTAssertNotNil(adapter.adoptExternalReset(resetJSON: reset))
+        XCTAssertEqual(documentText(adapter), "old")
+        let markdown = editorV2GetDocumentMarkdown(editorId: adapter.editorId, flavor: "gfm")
+        XCTAssertEqual(parseObject(try XCTUnwrap(markdown.value))["markdown"] as? String, "~~old~~")
+        XCTAssertFalse(adapter.validateExternalReset(reset.replacingOccurrences(of: "gfm", with: "other")))
+    }
+
     func testStaleFrameBaseRecoversWithExactlyOneFullFrame() throws {
         let adapter = makeAdapter(configJson: TableInputTestSchema.tableConfig)
         XCTAssertNotNil(adapter.setContentJson(TableInputTestSchema.twoCellDocument))

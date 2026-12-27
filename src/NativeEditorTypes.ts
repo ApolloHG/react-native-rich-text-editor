@@ -310,7 +310,7 @@ export interface NativeEditorRoomSnapshot {
  * prop equivalent.
  *
  * - `localEmpty` : the schema's empty document.
- * - `localJson` / `localHtml` : seeded from the given content.
+ * - `localJson`, `localHtml` and `localMarkdown` start with the supplied content.
  * - `room` : a collaborative document. It renders nothing until the server's
  *   document arrives, unless a `snapshot` seeds it offline.
  */
@@ -319,6 +319,11 @@ export type NativeEditorInitialSelection = 'start' | 'end';
 export type NativeEditorInitialization =
     | { type: 'localEmpty' }
     | { type: 'localJson'; json: DocumentJSON; selection?: NativeEditorInitialSelection }
+    | ({
+          type: 'localMarkdown';
+          markdown: string;
+          selection?: NativeEditorInitialSelection;
+      } & MarkdownImportOptions)
     | {
           type: 'localHtml';
           html: string;
@@ -419,12 +424,9 @@ export interface NativeEditorCommandRequest {
     command: Record<string, unknown>;
 }
 
-export interface NativeEditorLocalApiRequest {
+export type NativeEditorLocalApiRequest = NativeEditorReplaceDocumentRequest & {
     baseDocumentRevision: string;
-    setJson?: DocumentJSON;
-    setHtml?: string;
-    history: NativeEditorHistoryMode;
-}
+};
 
 export type NativeEditorOffsetKind = 'scalar' | 'utf16';
 
@@ -468,11 +470,13 @@ export interface NativeEditorSelectionRequest {
     selection: NativeEditorSelectionEnvelope;
 }
 
-export interface NativeEditorReplaceDocumentRequest {
-    setJson?: DocumentJSON;
-    setHtml?: string;
+export type NativeEditorReplaceDocumentRequest = {
     history: NativeEditorHistoryMode;
-}
+} & (
+    | { setJson: DocumentJSON; setHtml?: never; setMarkdown?: never; flavor?: never }
+    | { setHtml: string; setJson?: never; setMarkdown?: never; flavor?: never }
+    | ({ setMarkdown: string; setHtml?: never; setJson?: never } & MarkdownImportOptions)
+);
 
 export interface NativeEditorResolvedSelectionFrame {
     editorId: string;
@@ -481,10 +485,13 @@ export interface NativeEditorResolvedSelectionFrame {
 
 export type MarkdownFlavor = 'commonmark' | 'gfm';
 
-export interface MarkdownExportOptions {
+export interface MarkdownOptions {
     /** Defaults to vanilla CommonMark. */
     flavor?: MarkdownFlavor;
 }
+
+export type MarkdownExportOptions = MarkdownOptions;
+export type MarkdownImportOptions = MarkdownOptions;
 
 export interface TextContentOptions {
     blockSeparator?: string;

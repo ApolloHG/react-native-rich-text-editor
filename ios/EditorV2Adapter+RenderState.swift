@@ -221,14 +221,24 @@ extension EditorV2Adapter {
         guard let data = resetJSON.data(using: .utf8),
               let reset = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               reset["history"] as? String == "resetAndClear",
-              Set(reset.keys) == ["history", "documentRevision", reset["setJson"] != nil ? "setJson" : "setHtml"],
-              reset["setJson"] is [String: Any] || reset["setHtml"] is String,
+              Self.hasResetContent(reset),
               let revision = Self.uint64Field(reset, "documentRevision")
         else {
             rejectExternalRenderEnvelope("external reset intent is malformed")
             return nil
         }
         return (reset, revision)
+    }
+
+    private static func hasResetContent(_ reset: [String: Any]) -> Bool {
+        switch Set(reset.keys).subtracting(["history", "documentRevision"]) {
+        case ["setJson"]: return reset["setJson"] is [String: Any]
+        case ["setHtml"]: return reset["setHtml"] is String
+        case ["setMarkdown", "flavor"]:
+            guard let flavor = reset["flavor"] as? String else { return false }
+            return reset["setMarkdown"] is String && (flavor == "commonmark" || flavor == "gfm")
+        default: return false
+        }
     }
 
     func validateExternalReset(_ resetJSON: String) -> Bool {

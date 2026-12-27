@@ -24,8 +24,12 @@
 
 use std::collections::HashMap;
 
-use crate::boundary::{BoundaryError, BoundedInput, InputKind};
+use crate::boundary::{
+    deserialize_non_null_option, deserialize_non_null_raw_value, BoundaryError, BoundedInput,
+    InputKind,
+};
 use crate::ffi_v2::types::{deserialize_canonical_u64, recover_request_id};
+use crate::serialize::{MarkdownFlavor, Markup};
 use crate::session::{EditorSession, ErrorDomain, OperationFailureClass, SessionError};
 use crate::tables::commands::{
     TableCommand, TableEdge, TableHeaderTarget, DEFAULT_INSERTED_TABLE_COLUMNS,
@@ -289,15 +293,7 @@ impl<'session> NativeTransactionBridge<'session> {
                                 &self.session.engine,
                             )?
                         };
-                        if let TypedCommand::Paste {
-                            allow_base64_images,
-                            input_filter,
-                            ..
-                        } = &mut command
-                        {
-                            (*allow_base64_images, *input_filter) =
-                                self.session.policy.clipboard_options();
-                        }
+                        self.apply_clipboard_policy(&mut command);
                         let origin = if matches!(
                             command,
                             TypedCommand::Table(_) | TypedCommand::Paste { .. }
@@ -447,14 +443,7 @@ impl<'session> NativeTransactionBridge<'session> {
         self.admit_writable(request_id)?;
         self.admit_base_revision(request_id, envelope.base_document_revision)?;
         let mut command: TypedCommand = envelope.command.into();
-        if let TypedCommand::Paste {
-            allow_base64_images,
-            input_filter,
-            ..
-        } = &mut command
-        {
-            (*allow_base64_images, *input_filter) = self.session.policy.clipboard_options();
-        }
+        self.apply_clipboard_policy(&mut command);
         let (engine, outbox) = self.session.engine_and_outbox();
         let result = engine
             .apply_command_with_outbox(request_id, command, outbox)
@@ -462,6 +451,22 @@ impl<'session> NativeTransactionBridge<'session> {
         match result {
             Some(result) => Ok(NativeBridgeOutcome::Transaction(Box::new(result))),
             None => Ok(NativeBridgeOutcome::NotApplicable),
+        }
+    }
+
+    fn apply_clipboard_policy(&self, command: &mut TypedCommand) {
+        if let TypedCommand::Paste {
+            allow_base64_images,
+            input_filter,
+            ..
+        }
+        | TypedCommand::InsertContentMarkdown {
+            allow_base64_images,
+            input_filter,
+            ..
+        } = command
+        {
+            (*allow_base64_images, *input_filter) = self.session.policy.clipboard_options();
         }
     }
 
@@ -541,27 +546,43 @@ impl<'session> NativeTransactionBridge<'session> {
         &mut self,
         envelope: &str,
     ) -> Result<NativeBridgeOutcome, SessionError> {
-        let envelope: LocalApiRequestEnvelope = parse_envelope(self.session, envelope)?;
+        let envelope: LocalApiRequestEnvelope<'_> = parse_envelope(self.session, envelope)?;
         admit_version(envelope.version, envelope.request_id)?;
         let request_id = envelope.request_id;
         self.admit_base_revision(request_id, envelope.base_document_revision)?;
-        let history = ReplacementHistory::from(envelope.history);
-        let commit = match (envelope.set_json, envelope.set_html) {
-            (Some(json), None) => {
-                self.session
-                    .replace_document_json(request_id, &json.to_string(), history)?
-            }
-            (None, Some(html)) => self
-                .session
-                .replace_document_html(request_id, &html, history)?,
-            _ => {
-                return Err(config_invalid(
-                    request_id,
-                    "local-API requests carry exactly one of setJson or setHtml",
-                ));
-            }
-        };
+        let commit = self.replace_document(
+            request_id,
+            envelope.history.into(),
+            envelope.set_json.map(serde_json::value::RawValue::get),
+            envelope.set_html.as_deref(),
+            envelope.set_markdown.as_deref(),
+            envelope.flavor,
+        )?;
         Ok(NativeBridgeOutcome::Replacement(commit))
+    }
+
+    pub(crate) fn replace_document(
+        &mut self,
+        request_id: u64,
+        history: ReplacementHistory,
+        json: Option<&str>,
+        html: Option<&str>,
+        markdown: Option<&str>,
+        flavor: Option<MarkdownFlavor>,
+    ) -> Result<TransactionCommit, SessionError> {
+        let input = match (json, html, markdown, flavor) {
+            (Some(json), None, None, None) => {
+                return self.session.replace_document_json(request_id, json, history)
+            }
+            (None, Some(html), None, None) => Markup::Html(html),
+            (None, None, Some(markdown), flavor) => Markup::Markdown(markdown, flavor.unwrap_or_default()),
+            _ => return Err(config_invalid(
+                request_id,
+                "supply exactly one of setJson, setHtml or setMarkdown and use flavor only with setMarkdown",
+            )),
+        };
+        self.session
+            .replace_document_markup(request_id, input, history)
     }
 
     /// Read-only policy for the mutating input/command entry points; the
@@ -830,9 +851,9 @@ pub(crate) fn serialize_native_outcome(
 /// Bounded-size admission plus data-only parse, both before any
 /// proportional engine work. Unknown fields — including any caller-supplied
 /// `origin` — reject as CONFIG_INVALID.
-fn parse_envelope<T: serde::de::DeserializeOwned>(
+fn parse_envelope<'a, T: serde::Deserialize<'a>>(
     session: &EditorSession,
-    envelope: &str,
+    envelope: &'a str,
 ) -> Result<T, SessionError> {
     let input = BoundedInput::new(
         envelope,

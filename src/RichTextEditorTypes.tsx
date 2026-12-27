@@ -5,6 +5,7 @@ import { type NativeEditorResolvedSelectionFrame } from './NativeEditorTypes';
 import {
     type DocumentJSON,
     type MarkdownExportOptions,
+    type MarkdownImportOptions,
     type TextContentOptions,
     type HistoryState,
     type NativeEditorDocumentHandle,
@@ -291,10 +292,14 @@ export interface RichTextEditorRef {
     insertContentHtml(html: string): void;
     /** Insert JSON content at the current selection. */
     insertContentJson(doc: DocumentJSON): void;
+    /** Insert CommonMark or GFM at the current selection. */
+    insertContentMarkdown(markdown: string, options?: MarkdownImportOptions): void;
     /** Replace entire document with HTML (preserves undo history). */
     setContent(html: string): void;
     /** Replace entire document with JSON (preserves undo history). */
     setContentJson(doc: DocumentJSON): void;
+    /** Replace the document with CommonMark or GFM as one undoable step. */
+    setContentMarkdown(markdown: string, options?: MarkdownImportOptions): void;
     /** Clear the document to the active schema's empty text block. */
     clearContent(): void;
     /** Get the current HTML content. */

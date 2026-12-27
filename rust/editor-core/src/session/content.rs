@@ -62,10 +62,10 @@ impl EditorSession {
         Ok(commit)
     }
 
-    pub(crate) fn replace_document_html(
+    pub(crate) fn replace_document_markup(
         &mut self,
         request_id: u64,
-        html: &str,
+        input: crate::serialize::Markup<'_>,
         history: crate::yrs_engine::ReplacementHistory,
     ) -> Result<crate::yrs_engine::TransactionCommit, SessionError> {
         self.admit_whole_document_replacement(request_id)?;
@@ -75,7 +75,9 @@ impl EditorSession {
         };
         let (engine, outbox) = split_engine_and_outbox(&mut self.engine, &mut self.collaboration);
         let commit = engine
-            .prepare_root_replacement_html_with_outbox(request_id, html, &options, history, outbox)
+            .prepare_root_replacement_markup_with_outbox(
+                request_id, input, &options, history, outbox,
+            )
             .map_err(|error| replacement_session_error(error, request_id))?;
         self.input_rule_undo = None;
         Ok(commit)

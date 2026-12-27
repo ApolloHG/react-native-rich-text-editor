@@ -122,6 +122,13 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
         act(() => ref.current!.insertContentHtml('<p>hi</p>'));
         expect(lastCommand()).toEqual({ type: 'insertContentHtml', html: '<p>hi</p>' });
 
+        act(() => ref.current!.insertContentMarkdown('~~removed~~', { flavor: 'gfm' }));
+        expect(lastCommand()).toEqual({
+            type: 'insertContentMarkdown',
+            markdown: '~~removed~~',
+            flavor: 'gfm',
+        });
+
         const fragment = { type: 'doc', content: [ { type: 'paragraph' } ] };
         act(() => ref.current!.insertContentJson(fragment));
         expect(lastCommand()).toEqual({ type: 'insertContentJson', json: fragment });
@@ -322,6 +329,7 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
             () => ref.current!.insertText('x'),
             () => ref.current!.insertContentHtml('<p>x</p>'),
             () => ref.current!.insertContentJson({ type: 'doc', content: [] }),
+            () => ref.current!.insertContentMarkdown('**x**'),
         ];
 
         for (const mutation of mutations) {

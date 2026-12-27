@@ -231,7 +231,9 @@ fn pasted_matrix(
     single_cell(blocks)
 }
 
+#[derive(Default)]
 pub(super) struct PastedContent {
+    pub document: Option<Document>,
     pub fragment: Option<String>,
     pub html: Option<String>,
     pub text: Option<String>,
@@ -267,6 +269,7 @@ fn plan_at_selection(
     moved_cells: Option<MovedTableCells>,
 ) -> OperationResult<CommandPlan> {
     let PastedContent {
+        document,
         fragment,
         html,
         text,
@@ -322,41 +325,43 @@ fn plan_at_selection(
             representations.push(slice);
         }
     }
-    if let Some(html) = html {
-        if let Ok(document) = crate::serialize::html_in::from_clipboard_html_with_limits(
-            &html,
+    let document = document.or_else(|| {
+        crate::serialize::html_in::from_clipboard_html_with_limits(
+            html.as_deref()?,
             context.schema,
             &crate::serialize::FromHtmlOptions {
                 strict: false,
                 allow_base64_images,
             },
             context.resource_limits,
-        ) {
-            // Ordinary paragraphs join the destination text at their open edges.
-            let is_paragraph = |node: Option<&Node>| {
-                node.is_some_and(|node| {
-                    context
-                        .schema
-                        .node(node.node_type())
-                        .is_some_and(|spec| spec.html_tag.as_deref() == Some(PARAGRAPH_HTML_TAG))
-                })
-            };
-            let open_start = usize::from(is_paragraph(document.root().child(0)));
-            let open_end = usize::from(is_paragraph(
-                document
-                    .root()
-                    .child(document.root().child_count().saturating_sub(1)),
-            ));
-            if document.root().content_size() > 2
-                || !clipboard::readable_text(&document, context.schema).is_empty()
-                || document.root().child(0).is_some_and(Node::is_void)
-            {
-                representations.push(ClipboardSlice {
-                    document,
-                    open_start,
-                    open_end,
-                });
-            }
+        )
+        .ok()
+    });
+    if let Some(document) = document {
+        // Ordinary paragraphs join the destination text at their open edges.
+        let is_paragraph = |node: Option<&Node>| {
+            node.is_some_and(|node| {
+                context
+                    .schema
+                    .node(node.node_type())
+                    .is_some_and(|spec| spec.html_tag.as_deref() == Some(PARAGRAPH_HTML_TAG))
+            })
+        };
+        let open_start = usize::from(is_paragraph(document.root().child(0)));
+        let open_end = usize::from(is_paragraph(
+            document
+                .root()
+                .child(document.root().child_count().saturating_sub(1)),
+        ));
+        if document.root().content_size() > 2
+            || !clipboard::readable_text(&document, context.schema).is_empty()
+            || document.root().child(0).is_some_and(Node::is_void)
+        {
+            representations.push(ClipboardSlice {
+                document,
+                open_start,
+                open_end,
+            });
         }
     }
     let derived_text = representations

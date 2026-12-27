@@ -1,6 +1,5 @@
 use super::{CommandPlan, PlanningContext, TypedCommand};
-use crate::boundary::{BoundedInput, InputKind};
-use crate::serialize::{FromHtmlOptions, UnknownTypeMode};
+use crate::serialize::{FromHtmlOptions, Markup, UnknownTypeMode};
 use crate::yrs_engine::derived_state::LocalizedTextblockEdit;
 use crate::yrs_engine::{
     Affinity, EditorOffsetKind, HistoryPolicy, OperationError, OperationResult, RevisionedPosition,
@@ -1004,6 +1003,28 @@ pub(super) fn plan(
                 edit.semantic.clone(),
             );
         }
+        TypedCommand::InsertContentMarkdown {
+            markdown,
+            flavor,
+            allow_base64_images,
+            input_filter,
+        } => {
+            let document = parse_markup(
+                &context,
+                Markup::Markdown(&markdown, flavor),
+                allow_base64_images,
+            )?;
+            return super::clipboard::plan(
+                context,
+                super::clipboard::PastedContent {
+                    document: Some(document),
+                    allow_base64_images,
+                    input_filter,
+                    ..Default::default()
+                },
+                None,
+            );
+        }
         TypedCommand::Paste {
             fragment,
             html,
@@ -1016,6 +1037,7 @@ pub(super) fn plan(
             return super::clipboard::plan(
                 context,
                 super::clipboard::PastedContent {
+                    document: None,
                     fragment,
                     html,
                     text,
@@ -1235,34 +1257,7 @@ pub(super) fn plan(
                     })?
                 }
                 TypedCommand::InsertContentHtml { html } => {
-                    BoundedInput::new(&html, InputKind::Html, context.resource_limits).map_err(
-                        |error| {
-                            OperationError::document_limit_exceeded(
-                                context.request_id,
-                                None,
-                                "maxHtmlBytes",
-                                error.limit.unwrap_or(0) as u64,
-                                error.actual.unwrap_or(0) as u64,
-                            )
-                        },
-                    )?;
-                    crate::serialize::from_html_with_limits(
-                        &html,
-                        context.schema,
-                        &FromHtmlOptions {
-                            strict: false,
-                            allow_base64_images: false,
-                        },
-                        context.resource_limits,
-                    )
-                    .map_err(|error| {
-                        OperationError::document_invalid(
-                            context.request_id,
-                            None,
-                            "html",
-                            error.to_string(),
-                        )
-                    })?
+                    parse_markup(&context, Markup::Html(&html), false)?
                 }
                 _ => unreachable!(),
             };
@@ -1286,6 +1281,41 @@ pub(super) fn plan(
         }
         _ => unreachable!("text planner received non-text command"),
     }
+}
+
+fn parse_markup(
+    context: &PlanningContext<'_>,
+    input: Markup<'_>,
+    allow_base64_images: bool,
+) -> OperationResult<crate::model::Document> {
+    let (field, input_limit) = match input {
+        Markup::Html(_) => ("html", "maxHtmlBytes"),
+        Markup::Markdown(..) => ("markdown", "maxInputBytes"),
+    };
+    input
+        .parse(
+            context.schema,
+            &FromHtmlOptions {
+                strict: false,
+                allow_base64_images,
+            },
+            context.resource_limits,
+            context.editing_limits.max_derived_output_bytes,
+        )
+        .map_err(|error| match (error.limit, error.actual) {
+            (Some(limit), Some(actual)) => OperationError::document_limit_exceeded(
+                context.request_id,
+                None,
+                if error.code == "INPUT_LIMIT_EXCEEDED" {
+                    input_limit
+                } else {
+                    field
+                },
+                limit as u64,
+                actual as u64,
+            ),
+            _ => OperationError::document_invalid(context.request_id, None, field, error.message),
+        })
 }
 
 #[cfg(test)]

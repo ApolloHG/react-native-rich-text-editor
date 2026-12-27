@@ -10,7 +10,7 @@ use crate::registry::{self, SessionId};
 #[cfg(test)]
 use crate::schema::presets::tiptap_schema;
 use crate::schema::Schema;
-use crate::serialize::FromHtmlOptions;
+use crate::serialize::{FromHtmlOptions, Markup};
 use crate::session::{
     DocumentState, EditorInitialization, EditorSession, EditorSessionConfig, InitialContent,
     InitialSelection, SessionError, SessionPolicy,
@@ -86,7 +86,7 @@ impl DocumentApiFacade {
         history: ReplacementHistory,
     ) -> Result<TransactionCommit, SessionError> {
         with_session(id, |session| {
-            session.replace_document_html(request_id, html, history)
+            session.replace_document_markup(request_id, Markup::Html(html), history)
         })
     }
 
@@ -114,18 +114,22 @@ impl DocumentApiFacade {
                     InitializationMode::LocalEmpty,
                     local_scope,
                 ))?;
+                let options = FromHtmlOptions {
+                    strict: false,
+                    allow_base64_images: config.allow_base64_images,
+                };
                 match initial_content {
                     InitialContent::Empty => {}
                     InitialContent::Json(json) => {
                         engine.import_json(json, TransactionOrigin::DocumentImport)?;
                     }
                     InitialContent::Html(html) => {
-                        engine.import_html(
-                            html,
-                            &FromHtmlOptions {
-                                strict: false,
-                                allow_base64_images: config.allow_base64_images,
-                            },
+                        engine.import_html(html, &options, TransactionOrigin::DocumentImport)?;
+                    }
+                    InitialContent::Markdown(markdown, flavor) => {
+                        engine.import_markup(
+                            Markup::Markdown(markdown, *flavor),
+                            &options,
                             TransactionOrigin::DocumentImport,
                         )?;
                     }

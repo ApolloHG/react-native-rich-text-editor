@@ -2,9 +2,10 @@ pub mod html_in;
 pub mod html_out;
 pub mod json_in;
 pub mod json_out;
+pub mod markdown_in;
 pub mod markdown_out;
 pub mod text_out;
-pub use markdown_out::{to_markdown, MarkdownFlavor};
+pub use markdown_out::to_markdown;
 pub use text_out::{text_byte_len, to_text};
 
 #[allow(unused_imports)]
@@ -20,9 +21,71 @@ pub(crate) use json_in::{
 pub(crate) use json_out::node_to_json as node_to_prosemirror_json;
 pub use json_out::to_prosemirror_json;
 
+use crate::boundary::{BoundaryError, BoundaryResult, BoundedInput, InputKind, ResourceLimits};
 use crate::schema::TASK_CHECKED_ATTR;
 
 const TASK_CONTENT_HTML_TAG: &str = "div";
+const TASK_CHECKED_MARKER: &str = "[x] ";
+const TASK_UNCHECKED_MARKER: &str = "[ ] ";
+const CODE_LANGUAGE_ATTR: &str = "language";
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(try_from = "String")]
+pub enum MarkdownFlavor {
+    #[default]
+    Commonmark,
+    Gfm,
+}
+
+impl TryFrom<String> for MarkdownFlavor {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "commonmark" => Ok(Self::Commonmark),
+            "gfm" => Ok(Self::Gfm),
+            _ => Err("Markdown flavor must be commonmark or gfm"),
+        }
+    }
+}
+
+pub(crate) enum Markup<'a> {
+    Html(&'a str),
+    Markdown(&'a str, MarkdownFlavor),
+}
+
+impl Markup<'_> {
+    pub(crate) fn parse(
+        self,
+        schema: &crate::schema::Schema,
+        options: &FromHtmlOptions,
+        limits: &ResourceLimits,
+        output_limit: usize,
+    ) -> BoundaryResult<crate::model::Document> {
+        let rendered;
+        let html = match self {
+            Self::Html(html) => BoundedInput::new(html, InputKind::Html, limits)?.as_str(),
+            Self::Markdown(markdown, flavor) => {
+                let source = BoundedInput::new(markdown, InputKind::Markdown, limits)?;
+                rendered =
+                    markdown_in::markdown_to_html(source.as_str(), schema, flavor, output_limit)?;
+                &rendered
+            }
+        };
+        Ok(from_html_with_limits(html, schema, options, limits)?)
+    }
+}
+
+impl From<ParseError> for BoundaryError {
+    fn from(error: ParseError) -> Self {
+        match error {
+            ParseError::ResourceLimit { limit, actual } => {
+                Self::limit("DOCUMENT_LIMIT_EXCEEDED", limit, actual)
+            }
+            other => Self::parse("DOCUMENT_INVALID", other),
+        }
+    }
+}
 
 fn is_tiptap_task_item(spec: &crate::schema::NodeSpec) -> bool {
     matches!(spec.role, crate::schema::NodeRole::ListItem)

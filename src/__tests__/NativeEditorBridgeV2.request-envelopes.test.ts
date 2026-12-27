@@ -10,6 +10,32 @@ import { NativeEditorEngineBoundaryError, type NativeEditorErrorBase } from '../
 
 describe('NativeEditorBridge v2', () => {
     describe('request envelopes', () => {
+        it('retains the exact Markdown reset for view handoff after a revision-guarded write', () => {
+            const handle = createHandle();
+            const reset = {
+                setMarkdown: '~~obsolete~~',
+                flavor: 'gfm',
+                history: 'resetAndClear',
+            } as const;
+            handle.bridge.applyLocalApi({ ...reset, baseDocumentRevision: '4' });
+            expect(JSON.parse(mockNativeModule.editorV2ApplyLocalApi.mock.calls[0][1])).toEqual({
+                ...reset,
+                version: 1,
+                requestId: '1',
+                baseDocumentRevision: '4',
+            });
+            expect(JSON.parse(handle.bridge._pendingViewReset!.json)).toEqual({
+                ...reset,
+                documentRevision: '9',
+            });
+
+            // @ts-expect-error JavaScript callers can supply conflicting document formats.
+            expect(() => handle.bridge.replaceDocument({ ...reset, setHtml: '<p>ambiguous</p>' }))
+                .toThrow(NativeEditorEngineBoundaryError);
+            expect(mockNativeModule.editorV2ReplaceDocument).not.toHaveBeenCalled();
+            handle.destroy();
+        });
+
         it('builds the exact input envelope with auto-assigned request ids', () => {
             const handle = createHandle();
             handle.bridge.applyInput({ baseDocumentRevision: '4', text: 'hi' });

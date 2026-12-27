@@ -136,22 +136,24 @@ fn create_handle(config: Value) -> String {
 }
 
 pub(crate) fn tiptap_schema_json() -> Value {
-    static SCHEMA: OnceLock<Value> = OnceLock::new();
-    SCHEMA
-        .get_or_init(|| {
-            let fixtures: Value = serde_json::from_str(include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/tests/fixtures/schema-fingerprints.json"
-            )))
-            .unwrap();
-            fixtures["fingerprints"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|fixture| fixture["name"] == "Tiptap-compatible camelCase schema")
-                .unwrap()["schema"]
-                .clone()
-        })
+    schema_fixture_json("Tiptap-compatible camelCase schema")
+}
+
+fn schema_fixture_json(name: &str) -> Value {
+    static FIXTURES: OnceLock<Value> = OnceLock::new();
+    let fixtures = FIXTURES.get_or_init(|| {
+        serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/schema-fingerprints.json"
+        )))
+        .unwrap()
+    });
+    fixtures["fingerprints"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|fixture| fixture["name"] == name)
+        .unwrap()["schema"]
         .clone()
 }
 
@@ -201,6 +203,8 @@ include!("ffi_v2_test/snapshots.rs");
 include!("ffi_v2_test/render_state.rs");
 
 include!("ffi_v2_test/mark_import.rs");
+
+include!("ffi_v2_test/markdown_import.rs");
 
 include!("ffi_v2_test/table_deletion.rs");
 

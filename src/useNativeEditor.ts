@@ -5,6 +5,7 @@ import {
     _getNativeEditorDocumentHandleDescriptor,
     type DocumentJSON,
     type MarkdownExportOptions,
+    type MarkdownImportOptions,
     type TextContentOptions,
     type HistoryState,
     type NativeEditorDocumentHandle,
@@ -12,6 +13,7 @@ import {
     type NativeEditorDocumentState,
 } from './NativeEditorBridge';
 import { NativeEditorOperationError } from './NativeEditorBoundaryError';
+import { requireMarkdownFlavor } from './MarkdownOptions';
 import { warnUndeclaredNodeTypes } from './schemaNodeTypeWarning';
 
 // Controlled writes use the last rendered revision; conflicts refresh before retrying.
@@ -75,6 +77,8 @@ export interface UseNativeEditorDocumentReturn {
     setContent(html: string): void;
     /** Replace the document with JSON, as one undoable step. */
     setContentJson(doc: DocumentJSON): void;
+    /** Replace the document with CommonMark or GFM as one undoable step. */
+    setContentMarkdown(markdown: string, options?: MarkdownImportOptions): void;
     /** Reset to the schema's empty document and clear undo history. */
     clearContent(): void;
     undo(): void;
@@ -563,6 +567,18 @@ export function useNativeEditorDocument(
         [ handle, mutate ]
     );
 
+    const setContentMarkdown = useCallback(
+        (markdown: string, options?: MarkdownImportOptions) => {
+            mutate(() =>
+                handle.bridge.replaceDocument({
+                    setMarkdown: markdown,
+                    flavor: requireMarkdownFlavor(options),
+                    history: 'undoableBoundary',
+                }));
+        },
+        [ handle, mutate ]
+    );
+
     const clearContent = useCallback(() => {
         mutate(() => {
             return handle.bridge.replaceDocument({
@@ -706,6 +722,7 @@ export function useNativeEditorDocument(
         getTextContent,
         setContent,
         setContentJson,
+        setContentMarkdown,
         clearContent,
         undo,
         redo,

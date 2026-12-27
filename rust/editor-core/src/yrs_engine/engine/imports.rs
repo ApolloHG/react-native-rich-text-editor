@@ -9,8 +9,7 @@ use crate::model::Document;
 use crate::schema::{NodeRole, Schema};
 use crate::selection::Selection;
 use crate::serialize::{
-    from_html_with_limits, from_prosemirror_json_with_limits, FromHtmlOptions, JsonParseError,
-    ParseError, UnknownTypeMode,
+    from_prosemirror_json_with_limits, FromHtmlOptions, JsonParseError, Markup, UnknownTypeMode,
 };
 use crate::tables::admission::AdmittedTableProjection;
 use crate::transform::{
@@ -193,19 +192,20 @@ impl YrsDocumentEngine {
         options: &FromHtmlOptions,
         origin: TransactionOrigin,
     ) -> YrsEngineResult<EngineCommit> {
-        crate::boundary::with_document_stack(|| self.import_html_inner(input, options, origin))
+        self.import_markup(Markup::Html(input), options, origin)
     }
 
-    fn import_html_inner(
+    pub(crate) fn import_markup(
         &mut self,
-        input: &str,
+        input: Markup<'_>,
         options: &FromHtmlOptions,
         origin: TransactionOrigin,
     ) -> YrsEngineResult<EngineCommit> {
-        let input = BoundedInput::new(input, InputKind::Html, &self.resource_limits)?;
-        let source = self.admit_validated_html_document(input.as_str(), options)?;
-        let candidate = self.build_candidate_from_document(source, origin)?;
-        self.commit_candidate(candidate, origin)
+        crate::boundary::with_document_stack(|| {
+            let source = self.admit_validated_markup_document(input, options)?;
+            let candidate = self.build_candidate_from_document(source, origin)?;
+            self.commit_candidate(candidate, origin)
+        })
     }
 
     /// Shared JSON admission pipeline for imports and root replacements:
@@ -245,14 +245,17 @@ impl YrsDocumentEngine {
         Ok(source)
     }
 
-    /// Shared HTML admission pipeline for imports and root replacements.
-    fn admit_validated_html_document(
+    fn admit_validated_markup_document(
         &self,
-        input: &str,
+        input: Markup<'_>,
         options: &FromHtmlOptions,
     ) -> YrsEngineResult<ValidatedImportDocument> {
-        let document = from_html_with_limits(input, &self.schema, options, &self.resource_limits)
-            .map_err(map_html_import_error)?;
+        let document = input.parse(
+            &self.schema,
+            options,
+            &self.resource_limits,
+            self.editing_limits.max_derived_output_bytes,
+        )?;
         #[cfg(test)]
         yrs_engine::observability::record_import_model_parse();
         let source = ValidatedImportDocument::new(
@@ -296,19 +299,17 @@ impl YrsDocumentEngine {
         self.commit_root_replacement(request_id, source, history, outbox)
     }
 
-    pub(crate) fn prepare_root_replacement_html_with_outbox(
+    pub(crate) fn prepare_root_replacement_markup_with_outbox(
         &mut self,
         request_id: u64,
-        input: &str,
+        input: Markup<'_>,
         options: &FromHtmlOptions,
         history: yrs_engine::ReplacementHistory,
         outbox: Option<&mut crate::collaboration_runtime::CollaborationOutbox>,
     ) -> Result<yrs_engine::TransactionCommit, yrs_engine::RootReplacementError> {
         use yrs_engine::RootReplacementError;
-        let input = BoundedInput::new(input, InputKind::Html, &self.resource_limits)
-            .map_err(|error| RootReplacementError::Admission(error.into()))?;
         let source = self
-            .admit_validated_html_document(input.as_str(), options)
+            .admit_validated_markup_document(input, options)
             .map_err(RootReplacementError::Admission)?;
         self.commit_root_replacement(request_id, source, history, outbox)
     }
@@ -660,15 +661,6 @@ fn validate_import_document_report(
 pub(super) fn map_json_import_error(error: JsonParseError) -> YrsEngineError {
     match error {
         JsonParseError::ResourceLimit { limit, actual } => {
-            YrsEngineError::limit("DOCUMENT_LIMIT_EXCEEDED", limit, actual)
-        }
-        other => YrsEngineError::parse("DOCUMENT_INVALID", other),
-    }
-}
-
-fn map_html_import_error(error: ParseError) -> YrsEngineError {
-    match error {
-        ParseError::ResourceLimit { limit, actual } => {
             YrsEngineError::limit("DOCUMENT_LIMIT_EXCEEDED", limit, actual)
         }
         other => YrsEngineError::parse("DOCUMENT_INVALID", other),

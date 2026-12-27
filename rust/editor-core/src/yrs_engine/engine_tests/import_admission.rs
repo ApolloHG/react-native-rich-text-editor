@@ -1,4 +1,5 @@
 use super::*;
+use crate::serialize::Markup;
 
 #[test]
 fn html_replacement_retains_no_projected_json_and_serves_exact_canonical_output() {
@@ -16,9 +17,9 @@ fn html_replacement_retains_no_projected_json_and_serves_exact_canonical_output(
     crate::yrs_engine::observability::take_node_json_projections_for_test();
     crate::yrs_engine::observability::reset_full_pass_counts_for_test();
     engine
-        .prepare_root_replacement_html_with_outbox(
+        .prepare_root_replacement_markup_with_outbox(
             REPLACEMENT_REQUEST,
-            REPLACEMENT_HTML,
+            Markup::Html(REPLACEMENT_HTML),
             &FromHtmlOptions::default(),
             ReplacementHistory::UndoableBoundary,
             None,
@@ -94,9 +95,9 @@ fn repeated_large_html_replacements_preserve_unchanged_content_and_remain_editab
         let mut engine = transaction_engine();
         let options = FromHtmlOptions::default();
         engine
-            .prepare_root_replacement_html_with_outbox(
+            .prepare_root_replacement_markup_with_outbox(
                 FIRST_REQUEST,
-                &base_html,
+                Markup::Html(&base_html),
                 &options,
                 history,
                 None,
@@ -124,9 +125,9 @@ fn repeated_large_html_replacements_preserve_unchanged_content_and_remain_editab
             let source = if variant { &variant_html } else { &base_html };
             let request = FIRST_REQUEST + index + 1;
             engine
-            .prepare_root_replacement_html_with_outbox(
+            .prepare_root_replacement_markup_with_outbox(
                 request,
-                source,
+                Markup::Html(source),
                 &options,
                 history,
                 None,

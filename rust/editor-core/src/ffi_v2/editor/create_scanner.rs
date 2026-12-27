@@ -23,12 +23,14 @@ struct InitializationSpans {
     kind: Option<ScannedInitializationKind>,
     json: Option<JsonSpan>,
     html: Option<JsonSpan>,
+    markdown: Option<JsonSpan>,
 }
 
 #[derive(Clone, Copy)]
 enum ScannedInitializationKind {
     LocalJson,
     LocalHtml,
+    LocalMarkdown,
     Other,
 }
 
@@ -446,6 +448,10 @@ fn scan_initialization(
                 && spans.html.replace(value).is_some()
             {
                 return Err(create_scan_invalid("duplicate initialization html"));
+            } else if scanner.span_equals_ascii(key, b"markdown")?
+                && spans.markdown.replace(value).is_some()
+            {
+                return Err(create_scan_invalid("duplicate initialization markdown"));
             }
             scanner.skip_whitespace()?;
             match scanner.bump()? {
@@ -464,6 +470,8 @@ fn scan_initialization(
                 Some(ScannedInitializationKind::LocalJson)
             } else if scanner.span_equals_ascii(value, b"localHtml")? {
                 Some(ScannedInitializationKind::LocalHtml)
+            } else if scanner.span_equals_ascii(value, b"localMarkdown")? {
+                Some(ScannedInitializationKind::LocalMarkdown)
             } else {
                 Some(ScannedInitializationKind::Other)
             }
@@ -484,6 +492,7 @@ fn admit_create_retained_envelope(json: &str) -> Result<(), SessionError> {
     let selected_payload = match initialization.kind {
         Some(ScannedInitializationKind::LocalJson) => initialization.json,
         Some(ScannedInitializationKind::LocalHtml) => initialization.html,
+        Some(ScannedInitializationKind::LocalMarkdown) => initialization.markdown,
         Some(ScannedInitializationKind::Other) | None => None,
     };
     let mut retained = json.len();

@@ -5,7 +5,7 @@ use crate::schema::{
     AttrSpec, HtmlRules, MarkSpec, NodeJsonProjection, NodeRole, NodeSpec, Schema,
 };
 
-const TASK_LIST_NODE_NAME: &str = "taskList";
+pub(crate) const TASK_LIST_NODE_NAME: &str = "taskList";
 pub(crate) const TASK_ITEM_NODE_NAME: &str = "taskItem";
 
 /// Build the Tiptap-compatible schema using camelCase node names.

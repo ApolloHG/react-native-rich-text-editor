@@ -233,6 +233,34 @@ describe('NativeEditorBridge v2', () => {
             ).toThrow(NativeEditorEngineBoundaryError);
         });
 
+        it('validates Markdown seeds before allocating a native document', () => {
+            const seed = { type: 'localMarkdown', markdown: '# Café', selection: 'end' } as const;
+            for (const initialization of [
+                { type: 'localMarkdown' },
+                { ...seed, markdown: null },
+                { ...seed, flavor: null },
+                { ...seed, flavor: 'html' },
+                { ...seed, selection: 'middle' },
+                { ...seed, html: '<p>ambiguous</p>' },
+            ]) {
+                const thrown = catchThrown(() =>
+                    createNativeEditorDocumentHandle({
+                        initialization,
+                    } as unknown as NativeEditorCreateConfig)
+                );
+                expect({ initialization, thrown }).toEqual({
+                    initialization,
+                    thrown: expect.any(NativeEditorEngineBoundaryError),
+                });
+            }
+            expect(mockNativeModule.editorV2Create).not.toHaveBeenCalled();
+
+            const handle = createNativeEditorDocumentHandle({ initialization: seed });
+            const [ configJson ] = mockNativeModule.editorV2Create.mock.calls[0];
+            expect(JSON.parse(configJson).initialization).toEqual({ ...seed, flavor: 'commonmark' });
+            handle.destroy();
+        });
+
         it('forwards a local initialization selection and rejects unknown placements', () => {
             createNativeEditorDocumentHandle({
                 initialization: { type: 'localHtml', html: '<p>draft</p>', selection: 'end' },

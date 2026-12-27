@@ -464,7 +464,7 @@ fn replace_document_session_seam_and_policy_gate() {
         "resetAndClear clears history"
     );
 
-    // Exactly one of setJson/setHtml is required.
+    // A replacement must supply a document source.
     let error = err_json(&v2::editor_v2_replace_document(
         id.clone(),
         json!({ "version": 1, "requestId": "652", "history": "resetAndClear" }).to_string(),

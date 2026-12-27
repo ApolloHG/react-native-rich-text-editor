@@ -6,7 +6,8 @@ jest.mock('expo-modules-core', () => ({
 }));
 
 import React from 'react';
-import { act, render } from '@testing-library/react-native';
+import { act, render, renderHook } from '@testing-library/react-native';
+import { NativeEditorEngineBoundaryError } from '../NativeEditorBoundaryError';
 
 import {
     _resetNativeModuleCache,
@@ -18,6 +19,33 @@ import { tiptapCompatibleSchema } from '../schemas';
 import { createFakeNativeEditorV2Runtime, fakeDocForText } from './helpers/nativeEditorV2Fake';
 
 describe('useNativeEditorDocument', () => {
+    it('forwards Markdown intact and rejects invalid options without a mutation or commit callback', () => {
+        const handle = createNativeEditorDocumentHandle({ initialization: { type: 'localEmpty' } });
+        const onLocalCommit = jest.fn();
+        const { result, unmount } = renderHook(() => useNativeEditorDocument({ handle, onLocalCommit }));
+
+        for (const options of [ null, 'gfm', { flavor: 'html' }, { flavor: null }, { unexpected: true } ]) {
+            // @ts-expect-error Check invalid JavaScript callers.
+            expect(() => result.current.setContentMarkdown('invalid', options)).toThrow(NativeEditorEngineBoundaryError);
+        }
+
+        expect(mockNativeModule.editorV2ReplaceDocument).not.toHaveBeenCalled();
+        expect(onLocalCommit).not.toHaveBeenCalled();
+        const markdown = '# Draft\n\n- [x] ~~old~~ 👋';
+        act(() => result.current.setContentMarkdown(markdown, { flavor: 'gfm' }));
+        expect(JSON.parse(mockNativeModule.editorV2ReplaceDocument.mock.calls[0][1])).toEqual({
+            version: 1,
+            requestId: '1',
+            setMarkdown: markdown,
+            flavor: 'gfm',
+            history: 'undoableBoundary',
+        });
+        expect(onLocalCommit).toHaveBeenCalledTimes(1);
+        expect(result.current.canUndo()).toBe(true);
+        unmount();
+        handle.destroy();
+    });
+
     beforeEach(() => {
         _resetNativeModuleCache();
         const runtime = createFakeNativeEditorV2Runtime();

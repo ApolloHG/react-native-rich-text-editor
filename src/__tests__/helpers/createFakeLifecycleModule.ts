@@ -8,7 +8,7 @@ import {
     snapshotError,
 } from './nativeEditorV2FakeRecords';
 import { type FakeSession } from './nativeEditorV2FakeTypes';
-import { cloneDoc, fakeDocForHtml } from './nativeEditorV2FakeDocument';
+import { cloneDoc, fakeDocForHtml, fakeDocForText } from './nativeEditorV2FakeDocument';
 import { isFakeRecord, installFakeDocument } from './nativeEditorV2FakeAwareness';
 
 export function createFakeLifecycleModule(
@@ -95,6 +95,8 @@ export function createFakeLifecycleModule(
                 base.doc = cloneDoc((initialization.json as DocumentJSON) ?? EMPTY_DOC);
             } else if (initialization.type === 'localHtml') {
                 base.doc = fakeDocForHtml(String(initialization.html ?? ''));
+            } else if (initialization.type === 'localMarkdown') {
+                base.doc = fakeDocForText(String(initialization.markdown));
             } else if (initialization.type === 'room') {
                 base.roomBound = true;
                 base.documentId = String(initialization.documentId ?? '');

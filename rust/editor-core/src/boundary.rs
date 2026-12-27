@@ -1,5 +1,6 @@
 use memchr::memchr2;
 use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
 
 pub(crate) const HARD_MAX_INPUT_BYTES: usize = 64 * 1024 * 1024;
 pub(crate) const HARD_MAX_DOCUMENT_NODES: u32 = 1_000_000;
@@ -136,6 +137,28 @@ where
     T: Deserialize<'de>,
 {
     T::deserialize(deserializer).map(Some)
+}
+
+pub(crate) fn deserialize_non_null_raw_value<'de, D>(
+    deserializer: D,
+) -> Result<Option<&'de RawValue>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    deserialize_required_non_null_raw_value(deserializer).map(Some)
+}
+
+pub(crate) fn deserialize_required_non_null_raw_value<'de, D>(
+    deserializer: D,
+) -> Result<&'de RawValue, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = <&RawValue>::deserialize(deserializer)?;
+    if raw.get() == "null" {
+        return Err(serde::de::Error::custom("null is not allowed"));
+    }
+    Ok(raw)
 }
 
 pub type BoundaryResult<T> = Result<T, BoundaryError>;

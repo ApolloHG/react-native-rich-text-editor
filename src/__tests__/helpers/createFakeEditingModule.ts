@@ -15,11 +15,22 @@ import {
     fakeHtmlForDoc,
     fakeTextForDoc,
     fakeDocForHtml,
+    fakeDocForText,
     cloneDoc,
     appendText,
     fakeScalarDocumentMap,
 } from './nativeEditorV2FakeDocument';
 import { installFakeDocument, moveFakeCursorAcrossEdit } from './nativeEditorV2FakeAwareness';
+
+function replacementDocument(request: Record<string, unknown>): DocumentJSON {
+    if (typeof request.setMarkdown === 'string') {
+        return fakeDocForText(request.setMarkdown);
+    }
+
+    return request.setJson != null
+        ? (request.setJson as DocumentJSON)
+        : fakeDocForHtml(String(request.setHtml ?? ''));
+}
 
 export function createFakeEditingModule(
     context: Pick<
@@ -81,12 +92,7 @@ export function createFakeEditingModule(
                     return rejected;
                 }
 
-                const nextDoc =
-                    request.setJson != null
-                        ? (request.setJson as DocumentJSON)
-                        : fakeDocForHtml(String(request.setHtml ?? ''));
-
-                applyReplacement(session, nextDoc, String(request.history));
+                applyReplacement(session, replacementDocument(request), String(request.history));
 
                 return okRecord(
                     JSON.stringify({
@@ -351,6 +357,11 @@ export function createFakeEditingModule(
                             appendBlocks(Array.isArray(fragment.content) ? fragment.content : []);
                         });
 
+                    case 'insertContentMarkdown':
+                        return docChangeOutcome(() => {
+                            session.doc = appendText(session.doc, String(command.markdown));
+                        });
+
                     case 'insertContentJson': {
                         const fragment = (command.json ?? {}) as DocumentJSON;
 
@@ -552,12 +563,7 @@ export function createFakeEditingModule(
                     return rejected;
                 }
 
-                const nextDoc =
-                    request.setJson != null
-                        ? (request.setJson as DocumentJSON)
-                        : fakeDocForHtml(String(request.setHtml ?? ''));
-
-                applyReplacement(session, nextDoc, String(request.history));
+                applyReplacement(session, replacementDocument(request), String(request.history));
 
                 return okRecord(
                     JSON.stringify({

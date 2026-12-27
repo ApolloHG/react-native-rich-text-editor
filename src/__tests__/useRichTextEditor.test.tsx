@@ -12,6 +12,48 @@ import { act, render, renderHook } from '@testing-library/react-native';
 import { RichTextEditor, type RichTextEditorRef, useRichTextEditor } from '../index';
 
 describe('useRichTextEditor', () => {
+    it('loads Markdown once, publishes replacements and keeps the original note undoable', () => {
+        const ref = createRef<RichTextEditorRef>();
+        const onChange = jest.fn();
+
+        function Draft({ markdown }: { markdown: string }) {
+            const editor = useRichTextEditor({ initialContent: { markdown, flavor: 'gfm' } });
+
+            return <RichTextEditor ref={ref} editor={editor} onContentChange={onChange} />;
+        }
+
+        const { rerender, unmount } = render(<Draft markdown={'First note'} />);
+        expect(JSON.parse(mockNativeModule.editorV2Create.mock.calls[0][0]).initialization).toEqual({
+            type: 'localMarkdown',
+            markdown: 'First note',
+            flavor: 'gfm',
+        });
+        expect(ref.current!.canUndo()).toBe(false);
+        expect(onChange).not.toHaveBeenCalled();
+        act(() => ref.current!.setContentMarkdown('New draft'));
+        expect(JSON.parse(mockNativeModule.editorV2ReplaceDocument.mock.calls[0][1])).toMatchObject({
+            setMarkdown: 'New draft',
+            flavor: 'commonmark',
+            history: 'undoableBoundary',
+        });
+        expect(onChange.mock.calls).toEqual([ [ '<p>New draft</p>' ] ]);
+        rerender(<Draft markdown={'Unrelated seed'} />);
+        expect(mockNativeModule.editorV2Create).toHaveBeenCalledTimes(1);
+        expect(ref.current!.getTextContent()).toBe('New draft');
+        act(() => ref.current!.undo());
+        expect(ref.current!.getTextContent()).toBe('First note');
+        unmount();
+    });
+
+    it('rejects a Markdown seed with accessor fields without reading them or creating a session', () => {
+        const get = jest.fn(() => '# Unexpected');
+        const initialContent = Object.defineProperty({}, 'markdown', { enumerable: true, get });
+
+        expect(() => renderHook(() => useRichTextEditor({ initialContent }))).toThrow(/accessor/);
+        expect(get).not.toHaveBeenCalled();
+        expect(mockNativeModule.editorV2Create).not.toHaveBeenCalled();
+    });
+
     it('allocates no native session for an abandoned render', () => {
         const pending = deferred<void>();
 

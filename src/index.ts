@@ -286,6 +286,7 @@ export type {
     DocumentJSON,
     MarkdownFlavor,
     MarkdownExportOptions,
+    MarkdownImportOptions,
     TextContentOptions,
     CollaborationPeer,
 } from './NativeEditorBridge';

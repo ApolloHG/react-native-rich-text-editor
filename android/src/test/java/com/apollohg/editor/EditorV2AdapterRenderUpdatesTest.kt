@@ -257,6 +257,33 @@ internal class EditorV2AdapterRenderUpdatesTest : EditorV2AdapterTestFixture() {
         }
 
     @Test
+    fun `Markdown reset keeps its flavor when native typing races the view update`() {
+        val engine = UniffiEditorV2Backend
+        val created = engine.create(
+            """{"initialization":{"type":"localMarkdown","markdown":"# Notes"}}""",
+            null
+        ) as EditorV2CallResult.Ok
+        val id = JSONObject(created.value).getString("editorId")
+        val adapter = requireNotNull(EditorV2Adapter.attach(engine, id, roomBound = false))
+        try {
+            adapter.claimNativeBindingIfUnowned(1L)
+            assertEquals("Notes", renderedText(adapter.refreshFromRustState(null)))
+            val notice = requireNotNull(adapter.cachedAtomicRenderJson)
+            val reset = JSONObject().put("history", "resetAndClear")
+                .put("documentRevision", adapter.baseDocumentRevision.toString())
+                .put("setMarkdown", "~~old~~")
+                .put("flavor", "gfm")
+            assertTrue(adapter.validateExternalReset(reset.toString()))
+            assertNotNull(adapter.insertText("x", 0))
+            assertNotNull(adapter.adoptExternalReset(notice, reset.toString()))
+            assertEquals("<p><s>old</s></p>", adapter.documentHtml())
+            assertFalse(adapter.validateExternalReset(reset.put("flavor", "other").toString()))
+        } finally {
+            adapter.destroy()
+        }
+    }
+
+    @Test
     fun `matching external reset adopts its one fetched frame`() = withFrameAdapter {
             adapter,
             backend,

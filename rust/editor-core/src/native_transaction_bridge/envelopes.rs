@@ -33,16 +33,20 @@ struct SelectionRequestEnvelope {
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct LocalApiRequestEnvelope {
+struct LocalApiRequestEnvelope<'a> {
     version: u32,
     #[serde(deserialize_with = "deserialize_canonical_u64")]
     request_id: u64,
     #[serde(deserialize_with = "deserialize_canonical_u64")]
     base_document_revision: u64,
-    #[serde(default)]
-    set_json: Option<serde_json::Value>,
-    #[serde(default)]
+    #[serde(default, borrow, deserialize_with = "deserialize_non_null_raw_value")]
+    set_json: Option<&'a serde_json::value::RawValue>,
+    #[serde(default, deserialize_with = "deserialize_non_null_option")]
     set_html: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_non_null_option")]
+    set_markdown: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_non_null_option")]
+    flavor: Option<MarkdownFlavor>,
     history: HistoryModeEnvelope,
 }
 
@@ -217,6 +221,11 @@ enum CommandEnvelope {
     },
     InsertContentHtml {
         html: String,
+    },
+    InsertContentMarkdown {
+        markdown: String,
+        #[serde(default)]
+        flavor: MarkdownFlavor,
     },
     ToggleMark {
         #[serde(rename = "markType")]
@@ -539,6 +548,14 @@ impl From<CommandEnvelope> for TypedCommand {
             CommandEnvelope::DeleteAndSplit => Self::DeleteAndSplit,
             CommandEnvelope::InsertContentJson { json } => Self::InsertContentJson { json },
             CommandEnvelope::InsertContentHtml { html } => Self::InsertContentHtml { html },
+            CommandEnvelope::InsertContentMarkdown { markdown, flavor } => {
+                Self::InsertContentMarkdown {
+                    markdown,
+                    flavor,
+                    allow_base64_images: false,
+                    input_filter: None,
+                }
+            }
             CommandEnvelope::ToggleMark { mark_type } => Self::ToggleMark { mark_type },
             CommandEnvelope::SetMark { mark_type, attrs } => Self::SetMark { mark_type, attrs },
             CommandEnvelope::UnsetMark { mark_type } => Self::UnsetMark { mark_type },

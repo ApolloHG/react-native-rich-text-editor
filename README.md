@@ -1,6 +1,6 @@
 # React Native Rich Text Editor [![NPM version](https://img.shields.io/npm/v/@apollohg/react-native-rich-text-editor.svg?style=flat)](https://www.npmjs.com/package/@apollohg/react-native-rich-text-editor)
 
-A native rich text editor for React Native on iOS and Android, with a built-in formatting toolbar, HTML and ProseMirror JSON support, Markdown export, and Yjs collaboration.
+A native rich text editor for React Native on iOS and Android, with a built-in formatting toolbar, HTML and ProseMirror JSON support, Markdown import and export, and Yjs collaboration.
 
 <a href="./assets/github-demo-banner.mp4"><img src="./assets/github-demo-banner.gif" alt="Native iOS editor demo with rich text, nested lists, a code block, and image resizing" width="100%" /></a>
 

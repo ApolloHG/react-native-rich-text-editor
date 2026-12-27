@@ -53,6 +53,12 @@ pub enum TypedCommand {
     InsertContentHtml {
         html: String,
     },
+    InsertContentMarkdown {
+        markdown: String,
+        flavor: crate::serialize::MarkdownFlavor,
+        allow_base64_images: bool,
+        input_filter: Option<String>,
+    },
     ToggleMark {
         mark_type: String,
     },
@@ -230,6 +236,7 @@ pub(crate) fn plan(
         | TypedCommand::SplitBlock
         | TypedCommand::DeleteAndSplit
         | TypedCommand::InsertContentJson { .. }
+        | TypedCommand::InsertContentMarkdown { .. }
         | TypedCommand::InsertContentHtml { .. }) => text::plan(context, command),
         command @ (TypedCommand::ToggleMark { .. }
         | TypedCommand::SetMark { .. }
