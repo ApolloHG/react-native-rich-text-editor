@@ -400,6 +400,7 @@ export function defineSchema(spec: SchemaSpec): SchemaDefinition {
 
                 names.add(tag);
                 const { [switched.switchOn]: _discriminator, ...variantAttrs } = node.attrs ?? {};
+
                 for (const [ attribute, declaration ] of Object.entries(variantAttrs)) {
                     validateAttributeSpec(declaration, attribute);
                 }

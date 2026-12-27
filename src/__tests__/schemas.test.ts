@@ -1,14 +1,13 @@
+import { defaultEmptyDocument, normalizeDocumentJson } from '../schemaDocument';
+import { resolveDocumentSchema } from '../schemaResolution';
 import { acceptingContentSymbols } from '../contentExpression';
 import * as schemaExports from '../schemas';
 import {
     buildDocumentFragmentJson,
     defaultSchema,
     defineSchema,
-    defaultEmptyDocument,
-    normalizeDocumentJson,
     prosemirrorSchema,
     resolveDocumentDescriptor,
-    resolveDocumentSchema,
     tiptapCompatibleSchema,
     tiptapCompatibleSchemaSpec,
     type NodeSpec,
@@ -68,7 +67,13 @@ describe('defineSchema', () => {
             },
         });
 
-        const classMappedNodes = [ 'paragraph', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6' ];
+        const classMappedNodes = [ 'paragraph',
+            'h1',
+            'h2',
+            'h3',
+            'h4',
+            'h5',
+            'h6' ];
 
         for (const resolved of [ schema, resolveDocumentSchema(schema) ]) {
             expect(resolved).not.toBe(defaultSchema);
@@ -125,6 +130,7 @@ describe('defineSchema', () => {
                 attrs: { color: { default: null } },
                 htmlTag: 'span',
             });
+
             const document = {
                 type: 'doc',
                 content: [ {
@@ -143,6 +149,7 @@ describe('defineSchema', () => {
                     ],
                 } ],
             };
+
             expect(normalizeDocumentJson(document, schema)).toEqual(document);
         }
     });

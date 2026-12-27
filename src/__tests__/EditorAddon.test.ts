@@ -13,6 +13,7 @@ describe('addon descriptors', () => {
         const descriptor = createMentionsAddon({
             theme: { node: { padding: 8, paddingVertical: 3, paddingLeft: 0 } },
         });
+
         expect(JSON.parse(serializeEditorAddons([ descriptor ])!).mentions.theme).toEqual({
             node: { style: { paddingTop: 3, paddingRight: 8, paddingBottom: 3, paddingLeft: 0 } },
         });

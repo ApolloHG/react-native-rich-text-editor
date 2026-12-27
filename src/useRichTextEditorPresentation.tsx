@@ -4,7 +4,6 @@ import { serializeNormalizedEditorAddons } from './addons';
 import { serializeEditorImageLoadingPolicy } from './ImageLoadingPolicy';
 import { serializeEditorAtoms, type AtomAttrsUpdate } from './atoms';
 import { AtomUpdateAttrsError, DEFAULT_ATOM_CHIP_HEIGHT, type AtomInstance } from './atomInstances';
-import { type NativeEditorDocumentHandle } from './NativeEditorBridge';
 import { DefaultAtomChip } from './DefaultAtomChip';
 import {
     Platform,
@@ -71,6 +70,7 @@ export function useRichTextEditorPresentation(
         | 'editable'
         | 'atomsInteractive'
         | 'documentHandle'
+        | 'isCurrentStateBinding'
         | 'activeState'
         | 'onRequestLink'
         | 'onRequestImage'
@@ -117,7 +117,6 @@ export function useRichTextEditorPresentation(
             ReturnType<typeof useRichTextEditorCommands>,
             | 'runAtomAction'
             | 'updateAtomAttrs'
-            | 'atomOwnerRef'
             | 'commandToggleMark'
             | 'commandToggleList'
             | 'commandSetTextAlign'
@@ -160,7 +159,7 @@ export function useRichTextEditorPresentation(
         warnedUnknownAtomTypesRef,
         runAtomAction,
         updateAtomAttrs,
-        atomOwnerRef,
+        isCurrentStateBinding,
         atomContentWidth,
         atomPositions,
         atomViewport,
@@ -314,12 +313,12 @@ export function useRichTextEditorPresentation(
 
     const invokeAtomAttrsUpdate = useCallback(
         (
-            owner: NativeEditorDocumentHandle,
+            ownsBinding: () => boolean,
             instance: AtomInstance,
             documentVersion: string | null,
             attrs: AtomAttrsUpdate
         ) => {
-            if (owner !== atomOwnerRef.current) {
+            if (!ownsBinding()) {
                 return Promise.reject(
                     new AtomUpdateAttrsError('not-ready', 'The editor has rebound.')
                 );
@@ -334,7 +333,7 @@ export function useRichTextEditorPresentation(
                 attrs
             );
         },
-        [ atomOwnerRef ]
+        []
     );
 
     const atomChildren = useMemo(
@@ -388,7 +387,7 @@ export function useRichTextEditorPresentation(
                                     nodeType: instance.nodeType,
                                     updateAttrs: attrs =>
                                         invokeAtomAttrsUpdate(
-                                            documentHandle,
+                                            isCurrentStateBinding,
                                             instance,
                                             atomState.documentVersion,
                                             attrs
@@ -396,28 +395,28 @@ export function useRichTextEditorPresentation(
                                     editor: {
                                         select: () =>
                                             invokeAtomAction(
-                                                documentHandle,
+                                                isCurrentStateBinding,
                                                 instance,
                                                 atomState.documentVersion,
                                                 'select'
                                             ),
                                         delete: () =>
                                             invokeAtomAction(
-                                                documentHandle,
+                                                isCurrentStateBinding,
                                                 instance,
                                                 atomState.documentVersion,
                                                 'delete'
                                             ),
                                         focusBefore: () =>
                                             invokeAtomAction(
-                                                documentHandle,
+                                                isCurrentStateBinding,
                                                 instance,
                                                 atomState.documentVersion,
                                                 'before'
                                             ),
                                         focusAfter: () =>
                                             invokeAtomAction(
-                                                documentHandle,
+                                                isCurrentStateBinding,
                                                 instance,
                                                 atomState.documentVersion,
                                                 'after'
@@ -441,7 +440,7 @@ export function useRichTextEditorPresentation(
             editable,
             atomsInteractive,
             invokeAtomAttrsUpdate,
-            documentHandle,
+            isCurrentStateBinding,
             invokeAtomAction ]
     );
 
@@ -458,6 +457,7 @@ export function useRichTextEditorPresentation(
 
     const usesNativeTableEditMenu = Platform.OS === 'ios' || Platform.OS === 'android';
     const nativeTableEditMenuEnabled = usesNativeTableEditMenu && tableToolbar === undefined && editable;
+
     const tableToolbarEnabled = tableToolbar !== false && editable && isFocused &&
         (!usesNativeTableEditMenu || typeof tableToolbar === 'function');
 

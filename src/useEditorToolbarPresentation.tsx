@@ -37,8 +37,6 @@ export function useEditorToolbarPresentation(
         > &
         Pick<
             ReturnType<typeof useEditorToolbarInteractions>,
-            | 'handleToolbarPressIn'
-            | 'handleToolbarPressOut'
             | 'handleGroupPress'
             | 'handleButtonPress'
             | 'handleToolbarLayout'
@@ -55,8 +53,6 @@ export function useEditorToolbarPresentation(
         windowHeight,
         windowWidth,
         groupButtonRefs,
-        handleToolbarPressIn,
-        handleToolbarPressOut,
         handleGroupPress,
         handleButtonPress,
         rootRef,
@@ -127,8 +123,6 @@ export function useEditorToolbarPresentation(
                 style={styles.buttonAnchor}
             >
                 <TouchableOpacity
-                    onPressIn={handleToolbarPressIn}
-                    onPressOut={handleToolbarPressOut}
                     onPress={onPress}
                     disabled={button.isDisabled}
                     style={[
@@ -165,7 +159,7 @@ export function useEditorToolbarPresentation(
                         />
                     </View>
                     {options?.disclosure && options.disclosure !== 'none' ? (
-                        <View testID="toolbar-disclosure" accessible={false} style={styles.groupDisclosure}>
+                        <View testID={'toolbar-disclosure'} accessible={false} style={styles.groupDisclosure}>
                             <View style={[ styles.groupChevron, options.disclosure === 'up' && styles.groupChevronUp, { borderColor: visuals.color } ]} />
                         </View>
                     ) : null}
@@ -295,8 +289,6 @@ export function useEditorToolbarPresentation(
                                     testID={`editor-toolbar-mention-suggestion-${suggestion.key}`}
                                     accessibilityRole={'button'}
                                     accessibilityLabel={label}
-                                    onPressIn={handleToolbarPressIn}
-                                    onPressOut={handleToolbarPressOut}
                                     onPress={() => mentionState.onSelectSuggestion(suggestion)}
                                     style={({ pressed }) => [
                                         styles.mentionSuggestion,
@@ -403,7 +395,7 @@ export function useEditorToolbarPresentation(
                         >
                             <ScrollView
                                 alwaysBounceVertical={false}
-                                keyboardShouldPersistTaps="always"
+                                keyboardShouldPersistTaps={'always'}
                                 contentContainerStyle={
                                     menuGroup.menuLayout === 'palette'
                                         ? styles.palette
@@ -418,8 +410,6 @@ export function useEditorToolbarPresentation(
                                             <Pressable
                                                 key={button.key}
                                                 testID={'editor-toolbar-swatch'}
-                                                onPressIn={handleToolbarPressIn}
-                                                onPressOut={handleToolbarPressOut}
                                                 onPress={() => handleButtonPress(button)}
                                                 disabled={button.isDisabled}
                                                 style={[
@@ -469,8 +459,6 @@ export function useEditorToolbarPresentation(
                                     return (
                                         <Pressable
                                             key={button.key}
-                                            onPressIn={handleToolbarPressIn}
-                                            onPressOut={handleToolbarPressOut}
                                             onPress={() => handleButtonPress(button)}
                                             disabled={button.isDisabled}
                                             style={({ pressed }) => [
@@ -480,8 +468,8 @@ export function useEditorToolbarPresentation(
                                                 },
                                                 pressed &&
                                                     !button.isDisabled && {
-                                                        opacity: 0.75,
-                                                    },
+                                                    opacity: 0.75,
+                                                },
                                             ]}
                                             accessibilityRole={'button'}
                                             accessibilityLabel={button.label}
@@ -500,7 +488,7 @@ export function useEditorToolbarPresentation(
                                                 size={visuals.iconSize}
                                             />
                                             <Text
-                                                style={[styles.menuLabel, { color: visuals.color }]}
+                                                style={[ styles.menuLabel, { color: visuals.color } ]}
                                             >
                                                 {button.label}
                                             </Text>

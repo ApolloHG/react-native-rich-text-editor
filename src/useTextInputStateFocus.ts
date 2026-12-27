@@ -7,21 +7,24 @@ export function useTextInputStateFocus(isFocused: boolean): RefCallback<HostInst
     useEffect(() => {
         const focusHost = focusHostRef.current;
 
-        if (isFocused && focusHost != null) {
+        if (!focusHost) {
+            return;
+        }
+
+        if (isFocused) {
             TextInput.State.focusTextInput(focusHost);
+        } else if (TextInput.State.currentlyFocusedInput() === focusHost) {
+            TextInput.State.blurTextInput(focusHost);
         }
     }, [ isFocused ]);
 
     return useCallback((focusHost: HostInstance | null) => {
-        if (focusHost == null) {
-            return;
+        const previous = focusHostRef.current;
+
+        if (previous && previous !== focusHost && TextInput.State.currentlyFocusedInput() === previous) {
+            TextInput.State.blurTextInput(previous);
         }
 
         focusHostRef.current = focusHost;
-
-        return () => {
-            focusHostRef.current = null;
-            TextInput.State.blurTextInput(focusHost);
-        };
     }, []);
 }

@@ -28,8 +28,8 @@ const HEAD_CELL = 16;
 const SCALAR_ANCHOR = 1;
 const SCALAR_HEAD = 5;
 const U32_OVERFLOW = 0x1_0000_0000;
-const FORWARD: 1 = 1;
-const BACKWARD: -1 = -1;
+const FORWARD = 1;
+const BACKWARD = -1;
 
 interface DiscriminantCase {
     command: TableCommand;
@@ -251,17 +251,20 @@ describe('RichTextEditorRef.runTableCommand', () => {
             const thrown = await runTableCommand(ref, command);
 
             expect({ command, thrown }).toEqual({ command, thrown: null });
+
             expect({ command, requests: mutationRequestCount() - requestsBefore }).toEqual({
                 command,
                 requests: 1,
             });
 
             const request = parsedRequests(mockNativeModule.editorV2ApplyCommand)[commandCalls];
+
             expect({ command, wire: request.command, base: request.baseDocumentRevision }).toEqual({
                 command,
                 wire,
                 base,
             });
+
             expect(Object.keys(request).sort()).toEqual([
                 'baseDocumentRevision',
                 'command',
@@ -270,6 +273,7 @@ describe('RichTextEditorRef.runTableCommand', () => {
             ]);
 
             const committed = onLocalCommit.mock.calls.length - commitsBefore;
+
             expect({ command, committed }).toEqual({
                 command,
                 committed: effect === 'document' ? 1 : 0,
@@ -277,6 +281,7 @@ describe('RichTextEditorRef.runTableCommand', () => {
 
             if (effect === 'document') {
                 expect(currentRevision(handle)).not.toBe(base);
+
                 expect(JSON.stringify(onContentChangeJSON.mock.calls.at(-1)?.[0])).toContain(
                     `[${String(wire.type)}]`
                 );
@@ -308,11 +313,13 @@ describe('RichTextEditorRef.runTableCommand', () => {
         const requests = parsedRequests(mockNativeModule.editorV2SetSelection);
         expect(requests).toHaveLength(1);
         expect(requests[0]!.baseDocumentRevision).toBe(base);
+
         expect(requests[0]!.selection).toEqual({
             type: 'cell',
             anchorCell: { offset: HEAD_CELL, kind: 'document' },
             headCell: { offset: ANCHOR_CELL, kind: 'document' },
         });
+
         expect(onLocalCommit).not.toHaveBeenCalled();
         expect(mockNativeModule.editorV2RenderState).toHaveBeenCalled();
         handle.destroy();
@@ -347,9 +354,11 @@ describe('RichTextEditorRef.runTableCommand', () => {
         expect(thrown).toBeInstanceOf(NativeEditorOperationError);
         expect((thrown as NativeEditorOperationError).code).toBe(COMMAND_NOT_APPLICABLE_ERROR_CODE);
         expect(mockNativeModule.editorV2ApplyCommand).toHaveBeenCalledTimes(1);
+
         expect(parsedRequests(mockNativeModule.editorV2ApplyCommand)[0]!.command).toEqual({
             type: 'mergeTableCells',
         });
+
         expect(onLocalCommit).not.toHaveBeenCalled();
         expect(currentRevision(handle)).toBe(base);
         handle.destroy();
@@ -360,6 +369,7 @@ describe('RichTextEditorRef.runTableCommand', () => {
         const ref = createRef<NativeRichTextEditorRef>();
         const onLocalCommit = jest.fn();
         const onContentChangeJSON = jest.fn();
+
         render(
             <NativeRichTextEditor
                 ref={ref}
@@ -368,6 +378,7 @@ describe('RichTextEditorRef.runTableCommand', () => {
                 onContentChangeJSON={onContentChangeJSON}
             />
         );
+
         installTableEngine(handle, new Map([ [ 'deleteTableRows', 'document' ] ]));
         const staleBase = currentRevision(handle);
         handle.bridge.replaceDocument({ setJson: V2_DOC_B, history: 'undoableBoundary' });
@@ -376,10 +387,12 @@ describe('RichTextEditorRef.runTableCommand', () => {
 
         expect(thrown).toBeInstanceOf(NativeEditorOperationError);
         expect((thrown as NativeEditorOperationError).code).toBe('REVISION_MISMATCH');
+
         expect((thrown as NativeEditorOperationError).details).toEqual({
             expectedRevision: staleBase,
             actualRevision: currentRevision(handle),
         });
+
         expect(mockNativeModule.editorV2ApplyCommand).toHaveBeenCalledTimes(1);
         expect(onLocalCommit).not.toHaveBeenCalled();
         expect(onContentChangeJSON).toHaveBeenLastCalledWith(V2_DOC_B);
@@ -431,6 +444,7 @@ describe('RichTextEditorRef.runTableCommand', () => {
             const thrown = await runTableCommand(ref, command);
 
             expect({ command, thrown }).toEqual({ command, thrown: expect.any(NativeEditorOperationError) });
+
             expect({ command, code: (thrown as NativeEditorOperationError).code }).toEqual({
                 command,
                 code: 'MUTATION_REJECTED',
@@ -445,6 +459,7 @@ describe('RichTextEditorRef.runTableCommand', () => {
         const handle = createV2LocalHandle(V2_INITIAL_DOC);
         const ref = createRef<NativeRichTextEditorRef>();
         render(<NativeRichTextEditor ref={ref} documentHandle={handle} />);
+
         const refusal = {
             domain: 'boundary',
             code: 'CONFIG_INVALID',
@@ -455,6 +470,7 @@ describe('RichTextEditorRef.runTableCommand', () => {
             actual: null,
             details: null,
         };
+
         mockNativeModule.editorV2ApplyCommand.mockImplementationOnce(() => ({
             value: null,
             error: refusal,
@@ -473,6 +489,7 @@ describe('cell selections in selection events', () => {
     function renderWithSelectionListener() {
         const handle = createV2LocalHandle(V2_INITIAL_DOC);
         const onSelectionChange = jest.fn<void, [Selection]>();
+
         const view = render(
             <NativeRichTextEditor documentHandle={handle} onSelectionChange={onSelectionChange} />
         );
@@ -502,6 +519,7 @@ describe('cell selections in selection events', () => {
             anchorCell: HEAD_CELL,
             headCell: ANCHOR_CELL,
         });
+
         handle.destroy();
     });
 
@@ -528,7 +546,10 @@ describe('cell selections in selection events', () => {
     it('keeps the text, node and all shapes unchanged', () => {
         const { handle, onSelectionChange, emit } = renderWithSelectionListener();
 
-        emit({ type: 'text', anchor: 3, head: 7, anchorScalar: 2, headScalar: 6 });
+        emit({
+            type: 'text', anchor: 3, head: 7, anchorScalar: 2, headScalar: 6,
+        });
+
         expect(onSelectionChange).toHaveBeenLastCalledWith({ type: 'text', anchor: 3, head: 7 });
         emit({ type: 'node', pos: 4, posScalar: 3 });
         expect(onSelectionChange).toHaveBeenLastCalledWith({ type: 'node', pos: 4 });

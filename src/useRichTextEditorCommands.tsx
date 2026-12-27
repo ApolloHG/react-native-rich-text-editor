@@ -5,7 +5,7 @@ import { AtomUpdateAttrsError, type AtomInstance } from './atomInstances';
 import { InlineNodeUpdateError, type EditorNodeUpdateError } from './nodeUpdateErrors';
 import { type InlineNodeUpdate, type RichTextEditorInlineNodePressEvent } from './inlineNodes';
 import { resolveAtomAttrsUpdate } from './atomUpdates';
-import { COMMAND_NOT_APPLICABLE_ERROR_CODE, NativeEditorErrorBase } from './NativeEditorBoundaryError';
+import { COMMAND_NOT_APPLICABLE_ERROR_CODE, isRevisionMismatchError, NativeEditorErrorBase } from './NativeEditorBoundaryError';
 import {
     destroyedHandleError,
     invalidV2ResultError,
@@ -17,7 +17,6 @@ import {
     type DocumentJSON,
     type MarkdownImportOptions,
     type NativeEditorCommandRequest,
-    type NativeEditorDocumentHandle,
 } from './NativeEditorBridge';
 import { type EditorToolbarHeadingLevel } from './EditorToolbar';
 import { buildImageFragmentJson, type ImageNodeAttributes } from './schemas';
@@ -28,7 +27,7 @@ import {
 } from './ExternalTextComposition';
 import { type useRichTextEditorState } from './useRichTextEditorState';
 import { type useRichTextEditorUpdates } from './useRichTextEditorUpdates';
-import { isRevisionMismatchError, parseCaretRectJson } from './RichTextEditorSerialization';
+import { parseCaretRectJson } from './RichTextEditorSerialization';
 import { type RichTextEditorRef, type RichTextEditorCaretRect } from './RichTextEditorTypes';
 import { activeTextColor, SET_TEXT_COLOR_COMMAND } from './TextColor';
 import { canonicalEditorColor } from './EditorStyleSheetNormalization';
@@ -37,6 +36,7 @@ import { requireMarkdownFlavor, requireMarkdownSource } from './MarkdownOptions'
 
 const MUTATION_REJECTED_MESSAGE = 'NativeRichTextEditor: mutation rejected while editable is false';
 const ENGINE_NOT_READY_MESSAGE = 'NativeRichTextEditor: the editor document is not ready';
+
 const TABLE_COMMAND_NOT_APPLICABLE_MESSAGE =
     'NativeRichTextEditor: the table command does not apply to the current document and selection';
 
@@ -53,6 +53,7 @@ export function useRichTextEditorCommands(
         ReturnType<typeof useRichTextEditorState>,
         | 'editable'
         | 'documentHandle'
+        | 'isCurrentStateBinding'
         | 'latestRevisionRef'
         | 'atomStateRef'
         | 'bridge'
@@ -75,6 +76,7 @@ export function useRichTextEditorCommands(
     const {
         editable,
         documentHandle,
+        isCurrentStateBinding,
         latestRevisionRef,
         atomStateRef,
         bridge,
@@ -97,10 +99,6 @@ export function useRichTextEditorCommands(
 
     editableRef.current = editable;
 
-    const atomOwnerRef = useRef(documentHandle);
-
-    atomOwnerRef.current = documentHandle;
-
     const applyNodeUpdateCommand = useCallback(
         (
             NodeUpdateError: typeof EditorNodeUpdateError,
@@ -109,7 +107,7 @@ export function useRichTextEditorCommands(
             new Promise<void>(resolve => {
                 const latestDocumentRevision = latestRevisionRef.current;
 
-                if (documentHandle.isDestroyed || latestDocumentRevision == null) {
+                if (!isCurrentStateBinding() || documentHandle.isDestroyed || latestDocumentRevision == null) {
                     throw new NodeUpdateError('not-ready', NODE_UPDATE_NOT_READY_MESSAGE);
                 }
 
@@ -118,6 +116,11 @@ export function useRichTextEditorCommands(
                 }
 
                 const request = buildRequest(latestDocumentRevision);
+
+                if (!isCurrentStateBinding()) {
+                    throw new NodeUpdateError('not-ready', NODE_UPDATE_NOT_READY_MESSAGE);
+                }
+
                 let outcome;
 
                 try {
@@ -167,6 +170,7 @@ export function useRichTextEditorCommands(
             bridge,
             document,
             documentHandle.isDestroyed,
+            isCurrentStateBinding,
             latestRevisionRef,
             refreshAtomsFromUpdate ]
     );
@@ -223,13 +227,13 @@ export function useRichTextEditorCommands(
 
     const runAtomAction = useCallback(
         async(
-            owner: NativeEditorDocumentHandle,
+            ownsBinding: () => boolean,
             instance: AtomInstance,
             documentVersion: string | null,
             action: 'select' | 'delete' | 'before' | 'after'
         ) => { // eslint-disable-line @typescript-eslint/require-await -- Preserve promise rejection for validation errors.
             if (
-                owner !== atomOwnerRef.current ||
+                !ownsBinding() ||
                 documentHandle.isDestroyed ||
                 latestRevisionRef.current == null
             ) {
@@ -273,6 +277,10 @@ export function useRichTextEditorCommands(
                     );
                 }
 
+                if (!isCurrentStateBinding()) {
+                    throw new AtomUpdateAttrsError('not-ready', NODE_UPDATE_NOT_READY_MESSAGE);
+                }
+
                 if (action === 'delete') {
                     const outcome = bridge.applyCommand({
                         baseDocumentRevision,
@@ -291,7 +299,7 @@ export function useRichTextEditorCommands(
                     pushEngineUpdateToView();
                     document.refresh();
 
-                    if (action !== 'select') {
+                    if (isCurrentStateBinding() && action !== 'select') {
                         nativeViewRef.current?.focus?.();
                     }
                 }
@@ -320,6 +328,7 @@ export function useRichTextEditorCommands(
             bridge,
             document,
             documentHandle.isDestroyed,
+            isCurrentStateBinding,
             latestRevisionRef,
             nativeViewRef,
             pushEngineUpdateToView,
@@ -332,8 +341,24 @@ export function useRichTextEditorCommands(
         }
     }, []);
 
+    const guardViewMutation = useCallback(
+        <Args extends unknown[],>(operation: (...args: Args) => void) => (...args: Args) => {
+            if (!isCurrentStateBinding()) {
+                return;
+            }
+
+            rejectWhenNotEditable();
+            operation(...args);
+        },
+        [ isCurrentStateBinding, rejectWhenNotEditable ]
+    );
+
     const runEngineMutation = useCallback(
         (invoke: (baseDocumentRevision: string) => unknown) => {
+            if (!isCurrentStateBinding()) {
+                return;
+            }
+
             rejectWhenNotEditable();
 
             const baseRevision = latestRevisionRef.current;
@@ -359,12 +384,20 @@ export function useRichTextEditorCommands(
 
             afterLocalEngineMutation();
         },
-        [ afterLocalEngineMutation, document, latestRevisionRef, rejectWhenNotEditable ]
+        [ afterLocalEngineMutation,
+            document,
+            isCurrentStateBinding,
+            latestRevisionRef,
+            rejectWhenNotEditable ]
     );
 
     const runTableCommand = useCallback(
-        async(command: TableCommand): Promise<void> => {
+        async(command: TableCommand): Promise<void> => { // eslint-disable-line @typescript-eslint/require-await -- Preserve promise rejection for validation errors.
             const request = normalizeTableCommand(command);
+
+            if (!isCurrentStateBinding()) {
+                return;
+            }
 
             if (documentHandle.isDestroyed) {
                 throw destroyedHandleError();
@@ -416,6 +449,7 @@ export function useRichTextEditorCommands(
             bridge,
             document,
             documentHandle,
+            isCurrentStateBinding,
             latestRevisionRef,
             pushEngineUpdateToView,
             rejectWhenNotEditable ]
@@ -615,18 +649,22 @@ export function useRichTextEditorCommands(
     const editorHandle = useMemo(
         (): RichTextEditorRef => ({
             focus() {
-                nativeViewRef.current?.focus?.();
+                if (isCurrentStateBinding()) {
+                    nativeViewRef.current?.focus?.();
+                }
             },
             blur() {
-                nativeViewRef.current?.blur?.();
+                if (isCurrentStateBinding()) {
+                    nativeViewRef.current?.blur?.();
+                }
             },
             supportsExternalTextComposition() {
-                return externalCompositionManager.supports();
+                return isCurrentStateBinding() && externalCompositionManager.supports();
             },
             beginExternalTextComposition(
                 options?: ExternalTextCompositionOptions
             ): Promise<ExternalTextCompositionSession> {
-                if (!editable) {
+                if (!isCurrentStateBinding() || !editableRef.current) {
                     return Promise.reject(
                         createExternalCompositionLifecycleError(
                             'EXTERNAL_COMPOSITION_UNAVAILABLE',
@@ -657,17 +695,17 @@ export function useRichTextEditorCommands(
             insertContentHtml: commandInsertContentHtml,
             insertContentJson: commandInsertContentJson,
             insertContentMarkdown: commandInsertContentMarkdown,
-            setContent: document.setContent,
-            setContentJson: document.setContentJson,
-            setContentMarkdown: document.setContentMarkdown,
-            clearContent: document.clearContent,
+            setContent: guardViewMutation(document.setContent),
+            setContentJson: guardViewMutation(document.setContentJson),
+            setContentMarkdown: guardViewMutation(document.setContentMarkdown),
+            clearContent: guardViewMutation(document.clearContent),
             getContent: document.getContent,
             getContentJson: document.getContentJson,
             getContentMarkdown: document.getContentMarkdown,
             getIsEmpty: document.getIsEmpty,
             getTextContent: document.getTextContent,
             async getCaretRect(): Promise<RichTextEditorCaretRect | null> {
-                const nativeView = nativeViewRef.current;
+                const nativeView = isCurrentStateBinding() ? nativeViewRef.current : null;
 
                 if (!nativeView?.getCaretRect) {
                     return null;
@@ -677,8 +715,8 @@ export function useRichTextEditorCommands(
 
                 return parseCaretRectJson(raw);
             },
-            undo: document.undo,
-            redo: document.redo,
+            undo: guardViewMutation(document.undo),
+            redo: guardViewMutation(document.redo),
             canUndo: document.canUndo,
             canRedo: document.canRedo,
             runTableCommand,
@@ -704,6 +742,7 @@ export function useRichTextEditorCommands(
             commandInsertContentHtml,
             commandInsertContentJson,
             commandInsertContentMarkdown,
+            guardViewMutation,
             document.setContent,
             document.setContentJson,
             document.setContentMarkdown,
@@ -721,7 +760,7 @@ export function useRichTextEditorCommands(
             updateInlineNode,
             nativeViewRef,
             externalCompositionManager,
-            editable ]
+            isCurrentStateBinding ]
     );
 
     const editorHandleRef = useRef(editorHandle);
@@ -739,7 +778,6 @@ export function useRichTextEditorCommands(
         editableRef,
         runAtomAction,
         updateAtomAttrs,
-        atomOwnerRef,
         commandToggleMark,
         commandToggleList,
         commandToggleHeading,

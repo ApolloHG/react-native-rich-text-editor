@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import {
     _assertNativeEditorDocumentHandle,
@@ -9,10 +9,13 @@ import {
     type TextContentOptions,
     type HistoryState,
     type NativeEditorDocumentHandle,
+    type NativeEditorCommitInfo,
     type NativeEditorDocumentOrigin,
     type NativeEditorDocumentState,
 } from './NativeEditorBridge';
-import { NativeEditorOperationError } from './NativeEditorBoundaryError';
+import { ControlledValueHistory } from './ControlledValueHistory';
+import type { ExternalTextCompositionManager } from './ExternalTextComposition';
+import { isRevisionMismatchError } from './NativeEditorBoundaryError';
 import { requireMarkdownFlavor } from './MarkdownOptions';
 import { warnUndeclaredNodeTypes } from './schemaNodeTypeWarning';
 
@@ -20,9 +23,18 @@ import { warnUndeclaredNodeTypes } from './schemaNodeTypeWarning';
 
 /** A newly observed document revision; content is read separately through getters. */
 export interface NativeEditorDocumentChangeEvent {
+    editorId: string;
     documentRevision: string;
     origin: NativeEditorDocumentOrigin;
 }
+
+/**
+ * Echoes carry the editor and revision reported by onDocumentChange.
+ * Use 'authoritative' when deliberately restoring previously emitted content.
+ */
+export type NativeEditorValueSource =
+    | Pick<NativeEditorDocumentChangeEvent, 'editorId' | 'documentRevision'>
+    | 'authoritative';
 
 /** Configuration for {@link useNativeEditorDocument}. */
 export interface UseNativeEditorDocumentOptions {
@@ -32,7 +44,9 @@ export interface UseNativeEditorDocumentOptions {
     value?: string;
     /** Controlled ProseMirror JSON content (already normalized by the caller). Ignored when value is set. */
     valueJSON?: DocumentJSON;
-    /** History policy for controlled replacements. Defaults to 'replace'. */
+    /** Protect a delayed controlled response from overwriting newer edits or a different session. */
+    valueSource?: NativeEditorValueSource;
+    /** History policy for controlled JSON replacements. Defaults to 'replace'. */
     valueJSONUpdateMode?: 'replace' | 'reset';
     /** External revision signal (e.g. from the collaboration controller) forcing an engine re-read. */
     revisionSignal?: string | null;
@@ -89,10 +103,6 @@ export interface UseNativeEditorDocumentReturn {
 
 const DEFAULT_V2_HISTORY_STATE: HistoryState = { canUndo: false, canRedo: false };
 
-function isRevisionMismatchError(error: unknown): boolean {
-    return error instanceof NativeEditorOperationError && error.code === 'REVISION_MISMATCH';
-}
-
 interface V2EngineView {
     editorId: string;
     ready: boolean;
@@ -114,11 +124,19 @@ interface V2EngineView {
 export function useNativeEditorDocument(
     options: UseNativeEditorDocumentOptions
 ): UseNativeEditorDocumentReturn {
+    return useNativeEditorBinding(options).document;
+}
+
+export function useNativeEditorBinding(
+    options: UseNativeEditorDocumentOptions,
+    composition?: ExternalTextCompositionManager
+) {
     const {
         handle,
         value,
         valueJSON,
         valueJSONUpdateMode = 'replace',
+        valueSource,
         revisionSignal,
         onLocalCommit,
     } = options;
@@ -148,8 +166,26 @@ export function useNativeEditorDocument(
 
     const engineViewRef = useRef(engineView);
 
-    const currentEditorIdRef = useRef(editorId);
-    currentEditorIdRef.current = editorId;
+    // Every bind owns a distinct token, even when an earlier handle returns.
+    const binding = useMemo(() => ({
+        handle,
+        editorId,
+        controlledValues: new ControlledValueHistory(),
+    }), [ handle, editorId ]);
+
+    const { controlledValues } = binding;
+    const mountedBinding = useRef<typeof binding | null>(binding);
+
+    useLayoutEffect(() => {
+        mountedBinding.current = binding;
+
+        return () => {
+            mountedBinding.current = null;
+        };
+    }, [ binding ]);
+
+    const isCurrentStateBinding = useCallback(() => mountedBinding.current === binding, [ binding ]);
+
     const readyRef = useRef({ editorId, ready: false });
 
     const contentSnapshotRef = useRef<{
@@ -166,15 +202,13 @@ export function useNativeEditorDocument(
         lastHistoryKey: null as string | null,
     });
 
-    const pendingControlledEchoesRef = useRef({
-        editorId,
-        keys: [] as string[],
-    });
+    const [ resetAttempt, setResetAttempt ] = useState(0);
 
     const controlledKindRef = useRef<'html' | 'json' | null>(null);
     controlledKindRef.current = value != null ? 'html' : valueJSON != null ? 'json' : null;
-    const ignoredControlledEchoRef = useRef<string | null>(null);
-    const lastControlledContentKeyRef = useRef<string | null>(null);
+    const authoritative = valueSource === 'authoritative';
+    const sourceEditorId = authoritative ? undefined : valueSource?.editorId;
+    const sourceRevision = authoritative ? undefined : valueSource?.documentRevision;
 
     if (readyRef.current.editorId !== editorId) {
         readyRef.current = { editorId, ready: false };
@@ -188,9 +222,6 @@ export function useNativeEditorDocument(
             lastHistoryKey: null,
         };
 
-        pendingControlledEchoesRef.current = { editorId, keys: [] };
-        ignoredControlledEchoRef.current = null;
-        lastControlledContentKeyRef.current = null;
         contentSnapshotRef.current = null;
     }
 
@@ -223,7 +254,7 @@ export function useNativeEditorDocument(
         (emitContentCallbacks: boolean) => {
             const refreshedEditorId = handle.editorId;
 
-            if (handle.isDestroyed || currentEditorIdRef.current !== refreshedEditorId) {
+            if (handle.isDestroyed || !isCurrentStateBinding()) {
                 return;
             }
 
@@ -245,7 +276,7 @@ export function useNativeEditorDocument(
                 contentSnapshotRef.current = null;
             }
 
-            if (currentEditorIdRef.current !== refreshedEditorId) {
+            if (!isCurrentStateBinding()) {
                 return;
             }
 
@@ -280,7 +311,7 @@ export function useNativeEditorDocument(
             const historyKey = `${state.canUndo}/${state.canRedo}`;
             const emitted = emittedRef.current;
 
-            if (handle.isDestroyed || currentEditorIdRef.current !== refreshedEditorId ||
+            if (handle.isDestroyed || !isCurrentStateBinding() ||
                 emitted.editorId !== refreshedEditorId) {
                 return;
             }
@@ -296,7 +327,7 @@ export function useNativeEditorDocument(
             const admittedRevision = emitted.lastRevision;
 
             const isCurrentRefresh = () => !handle.isDestroyed &&
-                currentEditorIdRef.current === refreshedEditorId && emittedRef.current === emitted &&
+                isCurrentStateBinding() && emittedRef.current === emitted &&
                 emitted.lastRevision === admittedRevision;
 
             if (historyKey !== emitted.lastHistoryKey) {
@@ -310,6 +341,7 @@ export function useNativeEditorDocument(
 
             if (ready && lastRevision != null && lastRevision !== state.documentRevision) {
                 onDocumentChangeRef.current?.({
+                    editorId: refreshedEditorId,
                     documentRevision: state.documentRevision,
                     origin: state.documentOrigin,
                 });
@@ -331,12 +363,7 @@ export function useNativeEditorDocument(
                             controlledKindRef.current === 'html' &&
                             onContentChangeRef.current != null
                         ) {
-                            const echoes = pendingControlledEchoesRef.current.keys;
-                            echoes.push(`html:${snapshotHtml}`);
-
-                            if (echoes.length > 32) {
-                                echoes.shift();
-                            }
+                            controlledValues.remember(`html:${snapshotHtml}`);
                         }
 
                         onContentChangeRef.current?.(snapshotHtml);
@@ -351,12 +378,7 @@ export function useNativeEditorDocument(
                             controlledKindRef.current === 'json' &&
                             onContentChangeJSONRef.current != null
                         ) {
-                            const echoes = pendingControlledEchoesRef.current.keys;
-                            echoes.push(`json:${contentKey}`);
-
-                            if (echoes.length > 32) {
-                                echoes.shift();
-                            }
+                            controlledValues.remember(`json:${contentKey}`);
                         }
 
                         onContentChangeJSONRef.current?.(snapshotJson);
@@ -364,7 +386,7 @@ export function useNativeEditorDocument(
                 }
             }
         },
-        [ handle, readContentSnapshot ]
+        [ handle, controlledValues, isCurrentStateBinding, readContentSnapshot ]
     );
 
     useEffect(() => {
@@ -396,7 +418,7 @@ export function useNativeEditorDocument(
     // local-API replacement carrying the rendered engine revision as its
     // base. Content callbacks stay suppressed (controlled sync parity).
     useEffect(() => {
-        if (engineView.editorId !== editorId || !engineView.ready || handle.isDestroyed) {
+        if (engineView.editorId !== editorId || !engineView.ready || handle.isDestroyed || !isCurrentStateBinding()) {
             return;
         }
 
@@ -405,90 +427,92 @@ export function useNativeEditorDocument(
         }
 
         const wantsHtml = value != null;
-        const wantsJson = value == null && serializedControlledJson != null;
 
-        if (!wantsHtml && !wantsJson) {
+        if (!wantsHtml && serializedControlledJson == null) {
+            controlledValues.clear();
+
             return;
         }
 
-        const controlledContentKey = wantsHtml
-            ? `html:${value}`
-            : `json:${serializedControlledJson}`;
+        const controlledContentKey = wantsHtml ? `html:${value}` : `json:${serializedControlledJson}`;
+        const source = authoritative ? 'authoritative' : sourceEditorId != null ? 'revision' : 'untagged';
 
-        const controlledContentChanged =
-            lastControlledContentKeyRef.current !== controlledContentKey;
-
-        if (controlledContentChanged) {
-            lastControlledContentKeyRef.current = controlledContentKey;
-            ignoredControlledEchoRef.current = null;
-        }
-
-        if (ignoredControlledEchoRef.current === controlledContentKey) {
+        if (!controlledValues.shouldCompare(controlledContentKey, source) ||
+            (source === 'revision' && sourceEditorId !== editorId)) {
             return;
         }
 
-        if (!controlledContentChanged && pendingControlledEchoesRef.current.keys.length > 0) {
+        const snapshotRevision = handle.bridge.getState().documentRevision;
+
+        if (source === 'revision' && sourceRevision !== snapshotRevision) {
             return;
         }
 
-        const snapshotRevision = handle.bridge.getState().documentRevision ?? engineView.documentRevision;
         const { snapshot, contentKey: currentJsonKey } = readContentSnapshot(snapshotRevision);
 
-        if (currentEditorIdRef.current !== editorId || emittedRef.current.editorId !== editorId) {
+        if (!isCurrentStateBinding() || emittedRef.current.editorId !== editorId) {
             return;
         }
 
-        if (wantsHtml && snapshot.html === value) {
-            const echoIndex = pendingControlledEchoesRef.current.keys.indexOf(controlledContentKey);
+        const equal = wantsHtml ? snapshot.html === value : currentJsonKey === serializedControlledJson;
 
-            if (echoIndex >= 0) {
-                pendingControlledEchoesRef.current.keys.splice(0, echoIndex + 1);
+        if (controlledValues.acknowledge(controlledContentKey, source, equal)) {
+            if (equal) {
+                emittedRef.current.lastRevision = engineView.documentRevision;
+                emittedRef.current.lastContentKey = currentJsonKey;
             }
 
-            emittedRef.current.lastRevision = engineView.documentRevision;
-            emittedRef.current.lastContentKey = currentJsonKey;
-
             return;
         }
 
-        if (wantsJson && currentJsonKey === serializedControlledJson) {
-            const echoIndex = pendingControlledEchoesRef.current.keys.indexOf(controlledContentKey);
+        const reset = !wantsHtml && valueJSONUpdateMode === 'reset';
 
-            if (echoIndex >= 0) {
-                pendingControlledEchoesRef.current.keys.splice(0, echoIndex + 1);
+        // Check the source and content again after each asynchronous composition transition.
+        if (reset && composition) {
+            const pending = composition.pendingBegins ?? composition.cancelForDocumentChange();
+
+            if (pending) {
+                let active = true;
+                const isCurrent = () => active && isCurrentStateBinding() && !handle.isDestroyed;
+
+                void pending.then(
+                    () => {
+                        if (isCurrent()) {
+                            setResetAttempt(attempt => attempt + 1);
+                        }
+                    },
+                    (error: unknown) => {
+                        if (isCurrent()) {
+                            handle.bridge._emitAutonomousError(error);
+                        }
+                    }
+                );
+
+                return () => {
+                    active = false;
+                };
             }
-
-            emittedRef.current.lastRevision = engineView.documentRevision;
-            emittedRef.current.lastContentKey = currentJsonKey;
-
-            return;
         }
 
-        const echoIndex = pendingControlledEchoesRef.current.keys.indexOf(controlledContentKey);
-
-        if (echoIndex >= 0) {
-            pendingControlledEchoesRef.current.keys.splice(0, echoIndex + 1);
-            ignoredControlledEchoRef.current = controlledContentKey;
-
-            return;
-        }
+        controlledValues.replace(controlledContentKey, source);
 
         try {
-            pendingControlledEchoesRef.current.keys = [];
-
-            handle.bridge.applyLocalApi({
+            const outcome = handle.bridge.applyLocalApi({
                 ...(wantsHtml
                     ? { setHtml: value }
                     : { setJson: JSON.parse(serializedControlledJson!) as DocumentJSON }),
-                history: valueJSONUpdateMode === 'reset' ? 'resetAndClear' : 'undoableBoundary',
+                history: reset ? 'resetAndClear' : 'undoableBoundary',
                 baseDocumentRevision: engineView.documentRevision,
             });
 
-            if (currentEditorIdRef.current !== editorId) {
+            if (!isCurrentStateBinding()) {
                 return;
             }
 
-            onLocalCommitRef.current?.();
+            if (outcome.type !== 'notApplicable' && outcome.changed) {
+                onLocalCommitRef.current?.();
+            }
+
             refresh(false);
         } catch (error) {
             if (isRevisionMismatchError(error)) {
@@ -505,24 +529,34 @@ export function useNativeEditorDocument(
         handle,
         value,
         serializedControlledJson,
+        composition,
+        resetAttempt,
+        controlledValues,
+        authoritative,
+        sourceEditorId,
+        sourceRevision,
         valueJSONUpdateMode,
         editorId,
         engineView.editorId,
         engineView.ready,
         engineView.documentRevision,
+        isCurrentStateBinding,
         refresh,
         readContentSnapshot,
     ]);
 
     const mutate = useCallback(
-        (operation: () => unknown) => {
-            if (handle.isDestroyed || currentEditorIdRef.current !== handle.editorId) {
+        (operation: () => boolean | NativeEditorCommitInfo) => {
+            if (!isCurrentStateBinding()) {
+                return;
+            }
+
+            if (handle.isDestroyed) {
                 if (__DEV__) {
                     console.error(
-                        'useNativeEditorDocument: dropped a mutation because the handle is not the current binding',
+                        'useNativeEditorDocument: dropped a mutation because the handle has been destroyed',
                         {
                             destroyed: handle.isDestroyed,
-                            boundEditorId: currentEditorIdRef.current,
                             handleEditorId: handle.editorId,
                         }
                     );
@@ -531,16 +565,19 @@ export function useNativeEditorDocument(
                 return;
             }
 
-            operation();
+            const result = operation();
 
-            if (currentEditorIdRef.current !== handle.editorId) {
+            if (!isCurrentStateBinding()) {
                 return;
             }
 
-            onLocalCommitRef.current?.();
+            if (typeof result === 'boolean' ? result : result.changed) {
+                onLocalCommitRef.current?.();
+            }
+
             refresh(true);
         },
-        [ handle, refresh ]
+        [ handle, isCurrentStateBinding, refresh ]
     );
 
     const setContent = useCallback(
@@ -708,7 +745,7 @@ export function useNativeEditorDocument(
         readyRef.current = { editorId, ready: renderedEngineView.ready };
     }
 
-    return {
+    const document: UseNativeEditorDocumentReturn = {
         isReady: renderedEngineView.ready,
         documentState: renderedEngineView.documentState,
         documentRevision: renderedEngineView.documentRevision,
@@ -729,4 +766,6 @@ export function useNativeEditorDocument(
         canUndo,
         canRedo,
     };
+
+    return { document, binding, isCurrentStateBinding };
 }

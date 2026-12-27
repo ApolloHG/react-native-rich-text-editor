@@ -17,6 +17,7 @@ const resetItem: EditorToolbarItem = {
     label: 'Reset Alignment',
     icon: { type: 'default', id: 'alignReset' },
 };
+
 void resetItem;
 
 const justifyItem: EditorToolbarItem = {
@@ -25,17 +26,20 @@ const justifyItem: EditorToolbarItem = {
     label: 'Justify',
     icon: { type: 'default', id: 'alignJustify' },
 };
+
 void justifyItem;
 
 const paragraphSelection: NativeEditorSelectionEnvelope = {
     type: 'node',
     at: { kind: 'document', offset: 0 },
 };
+
 const invalidTextSelection: NativeEditorSelectionEnvelope = {
     type: 'text',
     // @ts-expect-error Document openings are only valid for structural selections.
     anchor: { kind: 'document', offset: 0 },
     head: { kind: 'scalar', offset: 1 },
 };
+
 void paragraphSelection;
 void invalidTextSelection;

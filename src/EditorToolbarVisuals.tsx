@@ -1,3 +1,4 @@
+import defaultToolbarIcons from './defaultToolbarIcons.json';
 import type { MentionSuggestion } from './addons';
 import { useMemo, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
@@ -65,10 +66,12 @@ function resolveMenuHeight(layout: ToolbarMenuLayout, childCount: number, width:
     }
 
     const contentWidth = width - PALETTE_PADDING * 2;
+
     const columns = Math.max(
         1,
         Math.floor((contentWidth + SWATCH_GAP) / (SWATCH_SIZE + SWATCH_GAP))
     );
+
     const rows = Math.ceil(childCount / columns);
 
     return rows * SWATCH_SIZE + Math.max(0, rows - 1) * SWATCH_GAP + PALETTE_PADDING * 2;
@@ -82,10 +85,12 @@ export function resolveMenuFrame(
     visibleHeight: number
 ) {
     const width = Math.min(MENU_WIDTH, Math.max(0, windowWidth - MENU_MARGIN * 2));
+
     const left = Math.max(
         MENU_MARGIN,
         Math.min(anchor.x + anchor.width - width, windowWidth - width - MENU_MARGIN)
     );
+
     const border = StyleSheet.hairlineWidth * 2;
     const height = resolveMenuHeight(layout, childCount, width - border) + border;
     const bottom = visibleHeight - MENU_MARGIN;
@@ -94,6 +99,7 @@ export function resolveMenuFrame(
     const spaceAbove = above - MENU_MARGIN;
     const spaceBelow = bottom - below;
     const rowHeight = layout === 'palette' ? SWATCH_SIZE : MENU_ROW_HEIGHT;
+
     if (Math.max(spaceAbove, spaceBelow) < rowHeight + border) {
         return { width, left, top: MENU_MARGIN, maxHeight: Math.max(0, bottom - MENU_MARGIN) };
     }
@@ -160,36 +166,7 @@ export const DEFAULT_GLYPH_ICONS: Record<EditorToolbarDefaultIconId, string> = {
     redo: '↪',
 };
 
-export const DEFAULT_MATERIAL_DESIGN_ICONS: Partial<Record<EditorToolbarDefaultIconId, string>> = {
-    alignLeft: 'format-align-left',
-    alignCenter: 'format-align-center',
-    alignRight: 'format-align-right',
-    alignJustify: 'format-align-justify',
-    alignReset: 'format-clear',
-    bold: 'format-bold',
-    italic: 'format-italic',
-    underline: 'format-underline',
-    strike: 'format-strikethrough-variant',
-    link: 'link',
-    image: 'image',
-    textColor: 'format-color-text',
-    h1: 'format-header-1',
-    h2: 'format-header-2',
-    h3: 'format-header-3',
-    h4: 'format-header-4',
-    h5: 'format-header-5',
-    h6: 'format-header-6',
-    paragraph: 'format-pilcrow',
-    blockquote: 'format-quote-close',
-    bulletList: 'format-list-bulleted',
-    orderedList: 'format-list-numbered',
-    indentList: 'format-indent-increase',
-    outdentList: 'format-indent-decrease',
-    lineBreak: 'keyboard-return',
-    horizontalRule: 'minus',
-    undo: 'undo',
-    redo: 'redo',
-};
+export const DEFAULT_MATERIAL_DESIGN_ICONS: Partial<Record<EditorToolbarDefaultIconId, string>> = defaultToolbarIcons;
 
 export interface ToolbarMetrics {
     toolbarHeight: number;
@@ -284,13 +261,14 @@ function ToolbarImageIcon({
     color: string;
     size: number;
 }) {
-    const [failed, setFailed] = useState(false);
+    const [ failed, setFailed ] = useState(false);
+
     return failed ? (
-        <Text style={[styles.iconText, { color, fontSize: size }]}>{icon.fallbackText ?? '?'}</Text>
+        <Text style={[ styles.iconText, { color, fontSize: size } ]}>{icon.fallbackText ?? '?'}</Text>
     ) : (
         <Image
             source={icon.source}
-            resizeMode="contain"
+            resizeMode={'contain'}
             style={{
                 width: size,
                 height: size,
@@ -319,6 +297,7 @@ export function ToolbarIcon({
     renderToolbarIcon?: EditorToolbarIconRenderer;
 }) {
     const resolvedSize = size ?? DEFAULT_TOOLBAR_ICON_SIZE;
+
     const customIcon = renderToolbarIcon?.({
         icon,
         color,
@@ -327,20 +306,29 @@ export function ToolbarIcon({
         isActive,
         isDisabled,
     });
+
     const materialIconName = customIcon === undefined ? resolveMaterialIconName(icon) : undefined;
+
     const materialIcon = useMemo(() => {
-        if (!materialIconName) return null;
+        if (!materialIconName) {
+            return null;
+        }
+
         const nativeModule = getNativeModule();
+
         if (typeof nativeModule.getToolbarIcon !== 'function') {
             throw new Error(
                 'NativeEditor.getToolbarIcon is unavailable. Rebuild the native app after upgrading the editor.'
             );
         }
+
         return nativeModule.getToolbarIcon(materialIconName);
-    }, [materialIconName]);
+    }, [ materialIconName ]);
+
     if (customIcon !== undefined) {
         return <View style={styles.iconContainer}>{customIcon}</View>;
     }
+
     if (icon.type === 'image') {
         return (
             <View style={styles.iconContainer}>
@@ -353,6 +341,7 @@ export function ToolbarIcon({
             </View>
         );
     }
+
     if (materialIcon) {
         return (
             <View style={styles.iconContainer}>
@@ -372,10 +361,12 @@ export function ToolbarIcon({
             </View>
         );
     }
+
     const glyph = resolveGlyphText(icon) ?? '?';
+
     return (
         <View style={styles.iconContainer}>
-            <Text style={[styles.iconText, size == null ? null : { fontSize: size }, { color }]}>
+            <Text style={[ styles.iconText, size == null ? null : { fontSize: size }, { color } ]}>
                 {glyph}
             </Text>
         </View>
@@ -490,10 +481,10 @@ export const styles = StyleSheet.create({
         height: GROUP_CHEVRON_EDGE,
         borderBottomWidth: GROUP_CHEVRON_STROKE,
         borderRightWidth: GROUP_CHEVRON_STROKE,
-        transform: [{ rotate: GROUP_CHEVRON_ROTATION }],
+        transform: [ { rotate: GROUP_CHEVRON_ROTATION } ],
     },
     groupChevronUp: {
-        transform: [{ rotate: GROUP_CHEVRON_UP_ROTATION }],
+        transform: [ { rotate: GROUP_CHEVRON_UP_ROTATION } ],
     },
     separator: {
         width: StyleSheet.hairlineWidth,
@@ -559,7 +550,7 @@ export const styles = StyleSheet.create({
     swatchDefaultStroke: {
         width: SWATCH_FILL_SIZE,
         height: SWATCH_DEFAULT_STROKE,
-        transform: [{ rotate: SWATCH_DEFAULT_STROKE_ROTATION }],
+        transform: [ { rotate: SWATCH_DEFAULT_STROKE_ROTATION } ],
     },
     menuItem: {
         minHeight: MENU_ROW_HEIGHT,

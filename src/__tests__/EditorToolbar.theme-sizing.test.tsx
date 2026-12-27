@@ -15,6 +15,7 @@ describe('EditorToolbar', () => {
         it('applies independent widths to text groups and their expanded children', () => {
             const groupWidth = 120;
             const childMinWidth = 100;
+
             const { getByLabelText } = renderToolbar({
                 toolbarItems: [
                     {
@@ -46,10 +47,13 @@ describe('EditorToolbar', () => {
             expect(StyleSheet.flatten(getByLabelText('Text style').props.style).width).toBe(
                 groupWidth
             );
+
             fireEvent.press(getByLabelText('Text style'));
+
             expect(StyleSheet.flatten(getByLabelText('Heading 1').props.style).minWidth).toBe(
                 childMinWidth
             );
+
             expect(StyleSheet.flatten(getByLabelText('Default size').props.style).width).toBe(
                 BUTTON_HIT
             );

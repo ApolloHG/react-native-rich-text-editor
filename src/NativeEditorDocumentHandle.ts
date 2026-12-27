@@ -28,7 +28,7 @@ export const AUTHENTIC_NATIVE_EDITOR_DOCUMENT_HANDLES = new WeakSet<object>();
 
 export const NATIVE_EDITOR_DOCUMENT_HANDLE_DESCRIPTORS = new WeakMap<
     object,
-    ResolvedDocumentSchema
+    { descriptor: ResolvedDocumentSchema; roomDocumentId: string | null }
 >();
 
 /**
@@ -66,7 +66,8 @@ export class NativeEditorDocumentHandleImpl implements NativeEditorDocumentHandl
         token: typeof NATIVE_EDITOR_DOCUMENT_HANDLE_TOKEN,
         public readonly editorId: string,
         public readonly bridge: NativeEditorDocumentBridge,
-        documentDescriptor: ResolvedDocumentSchema
+        descriptor: ResolvedDocumentSchema,
+        roomDocumentId: string | null
     ) {
         if (token !== NATIVE_EDITOR_DOCUMENT_HANDLE_TOKEN) {
             throw invalidV2RequestError(
@@ -75,7 +76,7 @@ export class NativeEditorDocumentHandleImpl implements NativeEditorDocumentHandl
         }
 
         AUTHENTIC_NATIVE_EDITOR_DOCUMENT_HANDLES.add(this);
-        NATIVE_EDITOR_DOCUMENT_HANDLE_DESCRIPTORS.set(this, documentDescriptor);
+        NATIVE_EDITOR_DOCUMENT_HANDLE_DESCRIPTORS.set(this, { descriptor, roomDocumentId });
     }
 
     get isDestroyed(): boolean {
@@ -118,7 +119,16 @@ export function _getNativeEditorDocumentHandleDescriptor(
         );
     }
 
-    return documentDescriptor;
+    return documentDescriptor.descriptor;
+}
+
+export function assertNativeEditorRoom(handle: NativeEditorDocumentHandle, documentId: string): void {
+    _assertNativeEditorDocumentHandle(handle);
+    const roomDocumentId = NATIVE_EDITOR_DOCUMENT_HANDLE_DESCRIPTORS.get(handle)?.roomDocumentId;
+
+    if (roomDocumentId == null || roomDocumentId !== documentId) {
+        throw invalidV2RequestError('Collaboration requires a room handle with the matching documentId');
+    }
 }
 
 /** @internal Source-module boundary assertion; intentionally absent from the package index. */
@@ -159,7 +169,7 @@ export function _assertNativeEditorDocumentHandle(
 export function createNativeEditorDocumentHandle(
     config: NativeEditorCreateConfig
 ): NativeEditorDocumentHandle {
-    const { configJson, snapshotState, documentDescriptor } = buildV2CreateRequest(config);
+    const { configJson, snapshotState, documentDescriptor, roomDocumentId } = buildV2CreateRequest(config);
 
     const value = unwrapNativeEditorV2Result(
         invokeNativeEditorV2('editorV2Create', configJson, snapshotState),
@@ -178,6 +188,7 @@ export function createNativeEditorDocumentHandle(
         NATIVE_EDITOR_DOCUMENT_HANDLE_TOKEN,
         value.editorId,
         new NativeEditorDocumentBridge(value.editorId),
-        documentDescriptor
+        documentDescriptor,
+        roomDocumentId
     );
 }

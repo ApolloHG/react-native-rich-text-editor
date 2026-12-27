@@ -41,13 +41,18 @@ describe('assertCellPosition', () => {
         expect(() => {
             assertCellPosition(0);
         }).not.toThrow();
+
         expect(() => {
             assertCellPosition(MAX_CELL_POSITION);
         }).not.toThrow();
     });
 
     it('rejects negative, fractional, oversized and non-finite positions', () => {
-        for (const value of [ -1, 0.5, MAX_CELL_POSITION + 1, Number.NaN, Number.POSITIVE_INFINITY ]) {
+        for (const value of [ -1,
+            0.5,
+            MAX_CELL_POSITION + 1,
+            Number.NaN,
+            Number.POSITIVE_INFINITY ]) {
             expect(() => {
                 assertCellPosition(value);
             }).toThrow(INVALID_CELL_POSITION_MESSAGE);
@@ -85,6 +90,7 @@ describe('normalizeRenderSelection', () => {
                 anchorScalar: 0,
             })
         ).toBeNull();
+
         expect(
             normalizeRenderSelection({ type: 'cell', anchor: ANCHOR_CELL, head: HEAD_CELL })
         ).toBeNull();
@@ -94,6 +100,7 @@ describe('normalizeRenderSelection', () => {
         expect(
             normalizeRenderSelection({ type: 'cell', anchorCell: -1, headCell: HEAD_CELL })
         ).toBeNull();
+
         expect(
             normalizeRenderSelection({ type: 'cell', anchorCell: ANCHOR_CELL, headCell: '16' })
         ).toBeNull();
@@ -108,12 +115,16 @@ describe('normalizeRenderSelection', () => {
                 anchorScalar: 0,
                 headScalar: 3,
             })
-        ).toEqual({ type: 'text', anchor: 1, head: 4, anchorScalar: 0, headScalar: 3 });
+        ).toEqual({
+            type: 'text', anchor: 1, head: 4, anchorScalar: 0, headScalar: 3,
+        });
+
         expect(normalizeRenderSelection({ type: 'node', pos: 5, posScalar: 4 })).toEqual({
             type: 'node',
             pos: 5,
             posScalar: 4,
         });
+
         expect(normalizeRenderSelection({ type: 'all' })).toEqual({ type: 'all' });
     });
 });
@@ -147,6 +158,7 @@ describe('normalizeNativeEditorV2PeersValue', () => {
 
         expect(peers).toHaveLength(1);
         expect(peers?.[0]?.cursor).toEqual({ anchor: ANCHOR_CELL, head: HEAD_CELL });
+
         expect(peers?.[0]?.cellRectangle).toEqual({
             anchorCell: ANCHOR_CELL,
             headCell: HEAD_CELL,

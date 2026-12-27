@@ -1,8 +1,9 @@
+import { resolveDocumentSchema } from '../schemaResolution';
 import './helpers/NativeRichTextEditorFixture';
 import './helpers/EditorToolbarFixture';
 import { fireEvent } from '@testing-library/react-native';
 import { renderToolbar } from './helpers/EditorToolbarFixture';
-import { prosemirrorSchema, tiptapCompatibleSchema, resolveDocumentSchema } from '../schemas';
+import { prosemirrorSchema, tiptapCompatibleSchema } from '../schemas';
 import {
     normalizeRenderActiveState,
     normalizeRenderBlocks,
@@ -57,14 +58,18 @@ describe('paragraph text alignment', () => {
         const selection = { type: 'node', pos: 0, posScalar: 0, endScalar: 6 };
         expect(normalizeRenderSelection(selection)).toEqual(selection);
         expect(publicSelection({ ...selection, type: 'node' })).toEqual({ type: 'node', pos: 0 });
+
         expect(normalizeRenderSelection({ ...selection, endScalar: 0 })).toEqual({
             ...selection,
             endScalar: 0,
         });
-        for (const endScalar of [-1, 1.5, null, '6']) {
+
+        for (const endScalar of [ -1, 1.5, null, '6' ]) {
             expect(normalizeRenderSelection({ ...selection, endScalar })).toBeNull();
         }
+
         expect(normalizeRenderSelection({ ...selection, posScalar: 7 })).toBeNull();
+
         expect(normalizeRenderSelection({ type: 'node', pos: 0, posScalar: 0 })).toEqual({
             type: 'node',
             pos: 0,
@@ -72,24 +77,40 @@ describe('paragraph text alignment', () => {
         });
     });
 
-    it.each([prosemirrorSchema, tiptapCompatibleSchema])(
+    it.each([ prosemirrorSchema, tiptapCompatibleSchema ])(
         'compiles nullable alignment for paragraphs and all native heading variants',
-        (schema) => {
+        schema => {
             const resolved = resolveDocumentSchema(schema);
-            for (const name of ['paragraph', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']) {
-                expect(resolved.nodes.find((node) => node.name === name)?.attrs?.textAlign).toEqual(
+
+            for (const name of [ 'paragraph',
+                'h1',
+                'h2',
+                'h3',
+                'h4',
+                'h5',
+                'h6' ]) {
+                expect(resolved.nodes.find(node => node.name === name)?.attrs?.textAlign).toEqual(
                     {
                         default: null,
-                        enum: [null, 'left', 'center', 'right', 'justify'],
+                        enum: [ null,
+                            'left',
+                            'center',
+                            'right',
+                            'justify' ],
                     }
                 );
             }
         }
     );
 
-    it.each(['left', 'center', 'right', 'justify', 'mixed', null])(
+    it.each([ 'left',
+        'center',
+        'right',
+        'justify',
+        'mixed',
+        null ])(
         'preserves active alignment %s from snapshots and updates',
-        (textAlign) => {
+        textAlign => {
             const state = { ...emptyState, textAlign };
             expect(normalizeRenderActiveState(state)?.textAlign).toBe(textAlign);
             expect(parseActiveStateFromUpdate(state)?.textAlign).toBe(textAlign);
@@ -101,7 +122,7 @@ describe('paragraph text alignment', () => {
         expect(normalizeRenderActiveState({ ...emptyState, textAlign: 'start' })).toBeNull();
     });
 
-    it.each(['center', 'justify'])('accepts per-block render alignment %s and rejects unsupported values', (textAlign) => {
+    it.each([ 'center', 'justify' ])('accepts per-block render alignment %s and rejects unsupported values', textAlign => {
         const blocks = [
             [
                 { type: 'blockStart', nodeType: 'paragraph', depth: 0, textAlign },
@@ -109,16 +130,19 @@ describe('paragraph text alignment', () => {
                 { type: 'blockEnd' },
             ],
         ];
+
         expect(normalizeRenderBlocks(blocks)).toEqual(blocks);
+
         expect(
             normalizeRenderBlocks([
-                [{ ...blocks[0][0], textAlign: 'start' }, ...blocks[0].slice(1)],
+                [ { ...blocks[0][0], textAlign: 'start' }, ...blocks[0].slice(1) ],
             ])
         ).toBeNull();
     });
 
     it('uses engine alignment for active controls and dispatches explicit and reset values', () => {
         const onSetTextAlign = jest.fn();
+
         const view = renderToolbar({
             toolbarItems: alignmentItems,
             onSetTextAlign,
@@ -128,15 +152,17 @@ describe('paragraph text alignment', () => {
                 commands: { setTextAlign: true, unsetTextAlign: true },
             },
         });
+
         expect(view.getByLabelText('Align Center').props.accessibilityState.selected).toBe(true);
         expect(view.getByLabelText('Align Left').props.accessibilityState.selected).toBe(false);
         fireEvent.press(view.getByLabelText('Align Right'));
         fireEvent.press(view.getByLabelText('Reset Alignment'));
-        expect(onSetTextAlign.mock.calls).toEqual([['right'], [null]]);
+        expect(onSetTextAlign.mock.calls).toEqual([ [ 'right' ], [ null ] ]);
     });
 
     it('enables justify only when the engine reports that the selection accepts it', () => {
         const onSetTextAlign = jest.fn();
+
         const refused = renderToolbar({
             toolbarItems: alignmentItems,
             onSetTextAlign,
@@ -146,6 +172,7 @@ describe('paragraph text alignment', () => {
                 commands: { setTextAlign: true, unsetTextAlign: true, setTextAlignJustify: false },
             },
         });
+
         expect(refused.getByLabelText('Align Left').props.accessibilityState.disabled).toBe(false);
         expect(refused.getByLabelText('Justify').props.accessibilityState.disabled).toBe(true);
         fireEvent.press(refused.getByLabelText('Justify'));
@@ -161,17 +188,19 @@ describe('paragraph text alignment', () => {
                 commands: { setTextAlign: true, unsetTextAlign: true, setTextAlignJustify: true },
             },
         });
+
         expect(accepted.getByLabelText('Justify').props.accessibilityState).toMatchObject({
             disabled: false,
             selected: true,
         });
+
         fireEvent.press(accepted.getByLabelText('Justify'));
-        expect(onSetTextAlign.mock.calls).toEqual([['justify']]);
+        expect(onSetTextAlign.mock.calls).toEqual([ [ 'justify' ] ]);
     });
 
-    it.each(['mixed', null] as const)(
+    it.each([ 'mixed', null ] as const)(
         'does not imply explicit left alignment for %s',
-        (textAlign) => {
+        textAlign => {
             const view = renderToolbar({
                 toolbarItems: alignmentItems,
                 onSetTextAlign: jest.fn(),
@@ -181,9 +210,11 @@ describe('paragraph text alignment', () => {
                     commands: { setTextAlign: true, unsetTextAlign: textAlign === 'mixed' },
                 },
             });
-            for (const label of ['Align Left', 'Align Center', 'Align Right']) {
+
+            for (const label of [ 'Align Left', 'Align Center', 'Align Right' ]) {
                 expect(view.getByLabelText(label).props.accessibilityState.selected).toBe(false);
             }
+
             expect(view.getByLabelText('Reset Alignment').props.accessibilityState.selected).toBe(
                 textAlign === null
             );
@@ -192,15 +223,18 @@ describe('paragraph text alignment', () => {
 
     it('disables controls when the engine reports no eligible block', () => {
         const onSetTextAlign = jest.fn();
+
         const view = renderToolbar({
             toolbarItems: alignmentItems,
             onSetTextAlign,
             activeState: emptyState,
         });
+
         for (const item of alignmentItems) {
             expect(view.getByLabelText(item.label).props.accessibilityState.disabled).toBe(true);
             fireEvent.press(view.getByLabelText(item.label));
         }
+
         expect(onSetTextAlign).not.toHaveBeenCalled();
     });
 });

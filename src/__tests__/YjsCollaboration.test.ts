@@ -121,8 +121,11 @@ describe('YjsCollaboration (native-transport controller)', () => {
         expect(latestStatus(setup)).toBe('idle');
     });
 
-    it('surfaces a refused transport configuration without leaking the listener', () => {
-        const handle = createLocalHandle(SERVER_DOC);
+    it.each([
+        [ 'local document', () => createLocalHandle(SERVER_DOC) ],
+        [ 'different room', () => createRoomHandle({ documentId: 'doc-2' }) ],
+    ] as const)('rejects a %s before installing any collaboration state', (_, createHandle) => {
+        const handle = createHandle();
 
         expect(() =>
             createYjsCollaborationController({
@@ -131,8 +134,25 @@ describe('YjsCollaboration (native-transport controller)', () => {
                 transport: { url: TRANSPORT_URL, connect: true },
             })).toThrow();
 
-        // The failed constructor removed the subscription it had added.
-        expect(mockNativeModule.addListener.mock.results[0].value.remove).toBeDefined();
+        expect(mockNativeModule.addListener).not.toHaveBeenCalled();
+        expect(mockNativeModule.editorV2CollaborationConfigureTransport).not.toHaveBeenCalled();
+        expect(mockNativeModule.editorV2CollaborationSetAwareness).not.toHaveBeenCalled();
+        handle.destroy();
+    });
+
+    it('removes its listener if native configuration fails for a valid room', () => {
+        const handle = createRoomHandle();
+        const failed = new Error('configuration failed');
+        const subscription = { remove: jest.fn() };
+        mockNativeModule.addListener.mockReturnValueOnce(subscription);
+
+        mockNativeModule.editorV2CollaborationConfigureTransport.mockImplementationOnce(() => {
+            throw failed;
+        });
+
+        expect(() => setupController({ handle })).toThrow(failed);
+        expect(subscription.remove).toHaveBeenCalledTimes(1);
+        handle.destroy();
     });
 
     it('renders the Rust-reported transport state through every phase', () => {

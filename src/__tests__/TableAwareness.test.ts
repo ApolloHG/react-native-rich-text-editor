@@ -52,17 +52,21 @@ describe('table cell awareness', () => {
 
     it('rejects literal, tagged, cloned, and proxied cell selections before native invocation', () => {
         const handle = createRoomHandle({ withSnapshot: true });
+
         const factorySelection = createNativeEditorLocalAwarenessCellSelection(
             ANCHOR_CELL,
             HEAD_CELL
         );
+
         let accessorRead = false;
+
         const accessorProxy = new Proxy(factorySelection, {
             get: () => {
                 accessorRead = true;
                 throw new Error('selection accessor must not be read');
             },
         });
+
         const forgedSelections: unknown[] = [
             { anchorCell: ANCHOR_CELL, headCell: HEAD_CELL },
             { type: 'cell', anchorCell: ANCHOR_CELL, headCell: HEAD_CELL },
@@ -85,12 +89,17 @@ describe('table cell awareness', () => {
     });
 
     it('rejects non-u32 cell openings at construction', () => {
-        const invalidOpenings = [ -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, U32_OVERFLOW ];
+        const invalidOpenings = [ -1,
+            1.5,
+            Number.NaN,
+            Number.POSITIVE_INFINITY,
+            U32_OVERFLOW ];
 
         for (const opening of invalidOpenings) {
             expect(() => createNativeEditorLocalAwarenessCellSelection(opening, HEAD_CELL)).toThrow(
                 INVALID_INTENT
             );
+
             expect(() =>
                 createNativeEditorLocalAwarenessCellSelection(ANCHOR_CELL, opening)).toThrow(
                 INVALID_INTENT
@@ -111,6 +120,7 @@ describe('table cell awareness', () => {
         });
 
         expect(setup.errors).toEqual([]);
+
         expect(awarenessPayload()).toEqual({
             state: { user: ALICE },
             focused: false,
@@ -121,6 +131,7 @@ describe('table cell awareness', () => {
     it('hands a resolved remote rectangle to native beside the cursor fallback', () => {
         const handle = createRoomHandle({ withSnapshot: true });
         const resolvedAt = { editorId: handle.editorId, documentRevision: '7' };
+
         const { result } = renderHook(() =>
             useYjsCollaboration({
                 documentId: 'doc-1',
@@ -132,6 +143,7 @@ describe('table cell awareness', () => {
         act(() => {
             synchronize(handle);
         });
+
         act(() => {
             runtime.pushRemotePeers(handle.editorId, [
                 remotePeer({
@@ -145,6 +157,7 @@ describe('table cell awareness', () => {
                     cellRectangle: null,
                 }),
             ]);
+
             runtime.transportReceive(handle.editorId, V2_FAKE_AWARENESS_FRAME);
         });
 
@@ -156,6 +169,7 @@ describe('table cell awareness', () => {
             head: HEAD_CELL,
             cellRectangle: { anchorCell: ANCHOR_CELL, headCell: HEAD_CELL },
         });
+
         expect(rectanglePeer?.resolvedAt).toEqual(resolvedAt);
         expect(cursorPeer).toMatchObject({ clientId: '43', anchor: 4, head: 4 });
         expect(cursorPeer).not.toHaveProperty('cellRectangle');
@@ -168,6 +182,7 @@ describe('table cell awareness', () => {
             anchorCell: ANCHOR_CELL,
             headCell: HEAD_CELL,
         });
+
         expect(serialized[0].resolvedAt).toEqual(resolvedAt);
         expect(serialized[1]).not.toHaveProperty('cellRectangle');
     });
@@ -202,6 +217,7 @@ describe('table cell awareness', () => {
                 },
             ])).toThrow('invalid u32 remote selection anchor cell');
     });
+
     it.each([
         null,
         {},
@@ -210,11 +226,15 @@ describe('table cell awareness', () => {
         { editorId: '1', documentRevision: '18446744073709551616' },
     ])('refuses malformed frame identity instead of treating it as revisionless: %j', resolvedAt => {
         const peer = { ...remotePeer(), resolvedAt };
-        expect(normalizeNativeEditorV2PeersValue({ peers: [peer] })).toBeNull();
-        expect(() => serializeRemoteSelections([{
-            clientId: '42', anchor: ANCHOR_CELL, head: HEAD_CELL, color: ALICE.color,
-            cellRectangle: { anchorCell: ANCHOR_CELL, headCell: HEAD_CELL }, resolvedAt,
-        } as unknown as RemoteSelectionDecoration])).toThrow('remote resolvedAt');
-    });
+        expect(normalizeNativeEditorV2PeersValue({ peers: [ peer ] })).toBeNull();
 
+        expect(() => serializeRemoteSelections([ {
+            clientId: '42',
+            anchor: ANCHOR_CELL,
+            head: HEAD_CELL,
+            color: ALICE.color,
+            cellRectangle: { anchorCell: ANCHOR_CELL, headCell: HEAD_CELL },
+            resolvedAt,
+        } as unknown as RemoteSelectionDecoration ])).toThrow('remote resolvedAt');
+    });
 });

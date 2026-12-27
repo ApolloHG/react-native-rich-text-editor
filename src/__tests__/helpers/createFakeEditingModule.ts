@@ -307,6 +307,7 @@ export function createFakeEditingModule(
                     case 'applyListType':
                     case 'wrapInList': {
                         const next = storedNodes();
+
                         if (command.type === 'applyListType') {
                             for (const type of [
                                 'bulletList',
@@ -318,6 +319,7 @@ export function createFakeEditingModule(
                                 next[type] = false;
                             }
                         }
+
                         next[String(command.listType ?? '')] = true;
                         session.activeNodes = next;
                         session.hasStoredNodes = true;

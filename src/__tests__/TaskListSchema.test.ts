@@ -1,8 +1,8 @@
+import { defaultEmptyDocument } from '../schemaDocument';
+import { resolveDocumentSchema } from '../schemaResolution';
 import {
-    defaultEmptyDocument,
     defaultSchema,
     defineSchema,
-    resolveDocumentSchema,
     TASK_ITEM_NODE_NAME,
     TASK_LIST_NODE_NAME,
     tiptapCompatibleSchema,
@@ -12,13 +12,15 @@ import {
 
 describe('task list schemas', () => {
     it('retains Tiptap HTML discriminators and checked mapping in resolved schemas', () => {
-        for (const schema of [tiptapCompatibleSchema, withTaskListSchema(defaultSchema)]) {
+        for (const schema of [ tiptapCompatibleSchema, withTaskListSchema(defaultSchema) ]) {
             const nodes = resolveDocumentSchema(schema).nodes;
-            expect(nodes.find((node) => node.name === TASK_LIST_NODE_NAME)?.html).toEqual({
+
+            expect(nodes.find(node => node.name === TASK_LIST_NODE_NAME)?.html).toEqual({
                 tag: 'ul',
                 staticAttrs: { 'data-type': TASK_LIST_NODE_NAME },
             });
-            expect(nodes.find((node) => node.name === TASK_ITEM_NODE_NAME)?.html).toEqual({
+
+            expect(nodes.find(node => node.name === TASK_ITEM_NODE_NAME)?.html).toEqual({
                 tag: 'li',
                 staticAttrs: { 'data-type': TASK_ITEM_NODE_NAME },
                 attrMap: { checked: 'data-checked' },
@@ -44,7 +46,7 @@ describe('task list schemas', () => {
                         {
                             type: 'taskItem',
                             attrs: { checked: false },
-                            content: [{ type: 'paragraph', attrs: { textAlign: null } }],
+                            content: [ { type: 'paragraph', attrs: { textAlign: null } } ],
                         },
                     ],
                 },
@@ -53,10 +55,11 @@ describe('task list schemas', () => {
     });
 
     it('adds task lists to the default schema without mutating it', () => {
-        const originalNodes = [...defaultSchema.nodes];
+        const originalNodes = [ ...defaultSchema.nodes ];
         const schema = withTaskListSchema(defaultSchema);
 
         expect(defaultSchema.nodes).toEqual(originalNodes);
+
         expect(resolveDocumentSchema(schema).nodes).toEqual(
             expect.arrayContaining([
                 expect.objectContaining({
@@ -73,28 +76,31 @@ describe('task list schemas', () => {
                 }),
             ])
         );
+
         expect(withTaskListSchema(schema)).toBe(schema);
         expect(withTaskListSchema(tiptapCompatibleSchema)).toBe(tiptapCompatibleSchema);
     });
 
-    it.each(['taskList', 'taskItem'])(
+    it.each([ 'taskList', 'taskItem' ])(
         'preserves an existing %s declaration while adding its missing partner',
-        (existingName) => {
+        existingName => {
             const existingNode = {
-                ...tiptapCompatibleSchema.nodes.find((node) => node.name === existingName)!,
+                ...tiptapCompatibleSchema.nodes.find(node => node.name === existingName)!,
                 attrs: { checked: { default: true }, custom: { default: 'retained' } },
             };
+
             const schema = withTaskListSchema({
                 ...defaultSchema,
-                nodes: [...defaultSchema.nodes, existingNode],
+                nodes: [ ...defaultSchema.nodes, existingNode ],
             });
 
-            expect(schema.nodes.filter((node) => node.name === existingName)).toEqual([
+            expect(schema.nodes.filter(node => node.name === existingName)).toEqual([
                 existingNode,
             ]);
-            expect(schema.nodes.find((node) => node.name === existingName)).toBe(existingNode);
-            expect(schema.nodes.some((node) => node.name === 'taskList')).toBe(true);
-            expect(schema.nodes.some((node) => node.name === 'taskItem')).toBe(true);
+
+            expect(schema.nodes.find(node => node.name === existingName)).toBe(existingNode);
+            expect(schema.nodes.some(node => node.name === 'taskList')).toBe(true);
+            expect(schema.nodes.some(node => node.name === 'taskItem')).toBe(true);
         }
     );
 });

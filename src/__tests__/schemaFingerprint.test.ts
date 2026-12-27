@@ -63,6 +63,7 @@ describe('resolved schema fingerprint parity', () => {
 
     it('includes table roles in the canonical fingerprint', () => {
         const tabled = withTablesSchema(prosemirrorSchema);
+
         const swapped: SchemaDefinition = {
             ...tabled,
             nodes: tabled.nodes.map(node => {

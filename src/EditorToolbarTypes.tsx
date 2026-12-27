@@ -71,7 +71,7 @@ export interface EditorToolbarSFSymbolIcon {
 /** A Material icon, used for the Android half of a `platform` icon. */
 export interface EditorToolbarMaterialIcon {
     type: 'material';
-    /** Material icon name, e.g. `'format_bold'`. */
+    /** Material icon name, e.g. `'format-bold'`. */
     name: string;
 }
 

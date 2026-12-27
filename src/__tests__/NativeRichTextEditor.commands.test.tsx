@@ -44,6 +44,7 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
         expect(lastCommand()).toEqual({ type: 'toggleMark', markType: 'bold' });
 
         act(() => ref.current!.setMark('textStyle', { color: '#e53935' }));
+
         expect(lastCommand()).toEqual({
             type: 'setMark',
             markType: 'textStyle',
@@ -123,6 +124,7 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
         expect(lastCommand()).toEqual({ type: 'insertContentHtml', html: '<p>hi</p>' });
 
         act(() => ref.current!.insertContentMarkdown('~~removed~~', { flavor: 'gfm' }));
+
         expect(lastCommand()).toEqual({
             type: 'insertContentMarkdown',
             markdown: '~~removed~~',
@@ -330,6 +332,12 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
             () => ref.current!.insertContentHtml('<p>x</p>'),
             () => ref.current!.insertContentJson({ type: 'doc', content: [] }),
             () => ref.current!.insertContentMarkdown('**x**'),
+            () => ref.current!.setContent('<p>x</p>'),
+            () => ref.current!.setContentJson(V2_DOC_B),
+            () => ref.current!.setContentMarkdown('**x**'),
+            () => ref.current!.clearContent(),
+            () => ref.current!.undo(),
+            () => ref.current!.redo(),
         ];
 
         for (const mutation of mutations) {
@@ -351,6 +359,8 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
         expect(mockNativeModule.editorV2ApplyInput).not.toHaveBeenCalled();
         expect(mockNativeModule.editorV2ApplyLocalApi).not.toHaveBeenCalled();
         expect(mockNativeModule.editorV2ReplaceDocument).not.toHaveBeenCalled();
+        expect(mockNativeModule.editorV2Undo).not.toHaveBeenCalled();
+        expect(mockNativeModule.editorV2Redo).not.toHaveBeenCalled();
 
         // Selection still flows.
         act(() => {

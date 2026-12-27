@@ -74,6 +74,7 @@ describe('tables-free schema fingerprint preservation', () => {
         withTablesSchema(prosemirrorSchema);
 
         expect(JSON.stringify(prosemirrorSchema)).toBe(before);
+
         expect(canonicalJson(prosemirrorSchema)).toBe(
             JSON.stringify(resolveDocumentSchema(prosemirrorSchema))
         );
@@ -87,6 +88,7 @@ describe('withTablesSchema naming presets', () => {
         expect(nodeNamesWithRole(schema, 'table')).toEqual([ TABLE_NODE_NAMES.prosemirror.table ]);
         expect(nodeNamesWithRole(schema, 'row')).toEqual([ TABLE_NODE_NAMES.prosemirror.row ]);
         expect(nodeNamesWithRole(schema, 'cell')).toEqual([ TABLE_NODE_NAMES.prosemirror.cell ]);
+
         expect(nodeNamesWithRole(schema, 'header_cell')).toEqual([
             TABLE_NODE_NAMES.prosemirror.headerCell,
         ]);
@@ -98,6 +100,7 @@ describe('withTablesSchema naming presets', () => {
         expect(nodeNamesWithRole(schema, 'table')).toEqual([ TABLE_NODE_NAMES.tiptap.table ]);
         expect(nodeNamesWithRole(schema, 'row')).toEqual([ TABLE_NODE_NAMES.tiptap.row ]);
         expect(nodeNamesWithRole(schema, 'cell')).toEqual([ TABLE_NODE_NAMES.tiptap.cell ]);
+
         expect(nodeNamesWithRole(schema, 'header_cell')).toEqual([
             TABLE_NODE_NAMES.tiptap.headerCell,
         ]);
@@ -111,9 +114,11 @@ describe('withTablesSchema naming presets', () => {
             const resolved = resolveDocumentSchema(schema);
 
             expect(resolved).not.toBe(defaultSchema);
+
             expect(nodeNamesWithRole(resolved, 'table')).toEqual([
                 TABLE_NODE_NAMES[preset].table,
             ]);
+
             expect(nodeNamesWithRole(resolved, 'header_cell')).toEqual([
                 TABLE_NODE_NAMES[preset].headerCell,
             ]);
@@ -127,6 +132,7 @@ describe('withTablesSchema naming presets', () => {
             cell: 'gridCell',
             headerCell: 'gridHeader',
         };
+
         const schema = withTablesSchema(prosemirrorSchema, { names });
         const resolved = resolveDocumentSchema(schema);
 
@@ -211,6 +217,7 @@ describe('table row content', () => {
         const table = nodeNamed(schema, TABLE_NODE_NAMES.prosemirror.table);
 
         expect(minimalContentMatch<string>(table.content, () => undefined)).toBeUndefined();
+
         expect(acceptingContentSymbols(table.content)).toEqual([
             TABLE_NODE_NAMES.prosemirror.row,
         ]);
@@ -239,6 +246,7 @@ describe('table role resolution rejection', () => {
 
     it('falls back to the default schema when a table role is claimed twice', () => {
         const tabled = withTablesSchema(prosemirrorSchema);
+
         const duplicated: SchemaDefinition = {
             ...tabled,
             nodes: [
@@ -265,6 +273,7 @@ describe('table role resolution rejection', () => {
                 tableRole: 'footer' as TableRole,
             },
         ]);
+
         const resolved = resolveDocumentSchema(schema);
 
         expect(resolved).not.toBe(defaultSchema);
@@ -300,6 +309,7 @@ describe('maxTableGridSlots configuration bounds', () => {
 
     it('keeps node, byte, and depth limits independent of the grid limit', () => {
         const defaults = resolveEditorResourceLimits();
+
         const resolved = resolveEditorResourceLimits({
             maxTableGridSlots: HARD_MAX_TABLE_GRID_SLOTS,
         });

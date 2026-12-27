@@ -17,6 +17,7 @@ import {
     type Selection,
 } from './NativeEditorBridge';
 import type { RemoteSelectionDecoration } from './NativeRichTextEditor';
+import { assertNativeEditorRoom } from './NativeEditorDocumentHandle';
 
 /**
  * Transport lifecycle, projected from the Rust transport state.
@@ -42,10 +43,11 @@ export type YjsTransportStatus =
 export interface LocalAwarenessUser {
     /** Application-level user identity. */
     userId: string;
-    /** Display name shown beside this user's remote caret. */
+    /** Display name for application UI. Native selections do not show a name badge. */
     name: string;
-    /** Caret and label color, as a color string. */
+    /** Remote caret and selection highlight color. */
     color: string;
+    /** Optional peer metadata for application UI. */
     avatarUrl?: string;
     /** Extra application data carried alongside the user record. */
     extra?: Record<string, unknown>;
@@ -364,7 +366,7 @@ class YjsCollaborationControllerImpl implements YjsCollaborationController {
     private _peers: NativeEditorPeerInfo[] = [];
 
     constructor(options: YjsCollaborationOptions, callbacks: MutableCallbacks = {}) {
-        _assertNativeEditorDocumentHandle(options.handle);
+        assertNativeEditorRoom(options.handle, options.documentId);
         this.handle = options.handle;
         this.documentId = options.documentId;
         this.callbacks = callbacks;
@@ -651,6 +653,7 @@ export function useYjsCollaboration(options: YjsCollaborationOptions): UseYjsCol
     };
 
     const controllerRef = useRef<YjsCollaborationControllerImpl | null>(null);
+    const appliedOptions = useRef<{ awarenessKey: string; connect: boolean } | null>(null);
     const localAwarenessKey = localAwarenessDependencyKey(options.localAwareness);
     const transportUrl = options.transport?.url ?? null;
     const transportConnect = options.transport?.connect ?? false;
@@ -738,6 +741,7 @@ export function useYjsCollaboration(options: YjsCollaborationOptions): UseYjsCol
             );
 
             controllerRef.current = controller;
+            appliedOptions.current = { awarenessKey: localAwarenessKey, connect: transportConnect };
             setState({ ...controller.state });
             setPeers([ ...controller.peers ]);
         } catch (error) {
@@ -760,6 +764,7 @@ export function useYjsCollaboration(options: YjsCollaborationOptions): UseYjsCol
         return () => {
             controllerRef.current?.destroy();
             controllerRef.current = null;
+            appliedOptions.current = null;
         };
         // The controller owns one URL/handle binding. Connection intent is
         // updated independently below without recreating the observer.
@@ -767,14 +772,23 @@ export function useYjsCollaboration(options: YjsCollaborationOptions): UseYjsCol
     }, [ options.documentId, options.handle, stableTransportProtocolAdapter, transportUrl ]);
 
     useEffect(() => {
-        controllerRef.current?.applyLocalAwarenessOption(options.localAwareness);
+        const applied = appliedOptions.current;
+
+        if (applied && applied.awarenessKey !== localAwarenessKey) {
+            applied.awarenessKey = localAwarenessKey;
+            controllerRef.current?.applyLocalAwarenessOption(options.localAwareness);
+        }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [ localAwarenessKey ]);
 
     useEffect(() => {
-        if (transportUrl === null) {
+        const applied = appliedOptions.current;
+
+        if (transportUrl === null || !applied || applied.connect === transportConnect) {
             return;
         }
+
+        applied.connect = transportConnect;
 
         if (transportConnect) {
             controllerRef.current?.connect();

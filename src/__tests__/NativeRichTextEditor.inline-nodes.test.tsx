@@ -290,7 +290,7 @@ describe('NativeRichTextEditor inline content nodes', () => {
         expectInlineNodeUpdateError(settled, 'stale-revision');
 
         expect(onDocumentChange.mock.calls).toEqual([
-            [ { documentRevision: movedRevision, origin: expect.any(String) } ],
+            [ { editorId: handle.editorId, documentRevision: movedRevision, origin: expect.any(String) } ],
         ]);
 
         handle.destroy();

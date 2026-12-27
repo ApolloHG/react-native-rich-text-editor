@@ -66,7 +66,9 @@ export const MOCK_ATOMIC_RENDER_SNAPSHOT = {
 export const MOCK_ATOMIC_RENDER_STATE = {
     voidBlocks: [
         [],
-        [ { type: 'voidBlock', nodeType: 'mention', docPos: 13, attrs: { id: 'u1' }, atomId: 'atom-1' } ],
+        [ {
+            type: 'voidBlock', nodeType: 'mention', docPos: 13, attrs: { id: 'u1' }, atomId: 'atom-1',
+        } ],
     ],
     selection: MOCK_ATOMIC_RENDER_SNAPSHOT.selection,
     activeState: MOCK_ATOMIC_RENDER_SNAPSHOT.activeState,

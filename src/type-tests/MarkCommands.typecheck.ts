@@ -10,4 +10,5 @@ const results: void[] = [
     nativeEditor.setMark('link', { href: 'https://example.com' }),
     nativeEditor.unsetMark('link'),
 ];
+
 void results;

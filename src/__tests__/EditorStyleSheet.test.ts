@@ -10,6 +10,7 @@ describe('EditorStyleSheet', () => {
         expect(serializeEditorTheme({ paragraph: { marginBottom: 8 } })).toBe(
             '{"version":1,"styles":{"paragraph":{"marginBottom":8}}}'
         );
+
         expect(
             serializeEditorTheme({
                 text: { lineHeight: 24, color: 'rgba(10, 20, 30, 0.5)' },
@@ -22,6 +23,7 @@ describe('EditorStyleSheet', () => {
         ).toBe(
             '{"version":1,"toolbar":{"height":44},"styles":{"text":{"lineHeight":24,"color":"#0a141e80"},"paragraph":{"fontSize":16,"paddingLeft":2,"marginTop":0,"marginRight":8,"marginBottom":0,"marginLeft":8,"paddingTop":6,"paddingRight":6,"paddingBottom":6}}}'
         );
+
         expect(serializeEditorTheme({})).toBeUndefined();
     });
 
@@ -47,6 +49,7 @@ describe('EditorStyleSheet', () => {
 
     it('distinguishes omitted rules from an explicit empty rule list', () => {
         expect(serializeEditorTheme({ rules: undefined })).toBeUndefined();
+
         expect(JSON.parse(serializeEditorTheme({ rules: [] })!)).toEqual({
             version: 1,
             rules: [],
@@ -114,10 +117,12 @@ describe('EditorStyleSheet', () => {
         const theme = Object.freeze({ rules });
 
         expect(EditorStyleSheet.create(theme)).toBe(theme);
+
         expect(JSON.parse(serializeEditorTheme(theme)!)).toEqual({
             version: 1,
             rules: [ { path: [ 'listItem', 'paragraph' ], style: { marginBottom: 0 } } ],
         });
+
         expect(path).toEqual([ 'listItem', 'paragraph' ]);
         expect(style).toEqual({ marginBottom: 0 });
     });
@@ -152,12 +157,14 @@ describe('EditorStyleSheet', () => {
             paddingBottom: 3,
             paddingLeft: 1,
         });
+
         expect(styles({ mention: { padding: 8, paddingHorizontal: 6 } }).mention).toEqual({
             paddingTop: 8,
             paddingRight: 6,
             paddingBottom: 8,
             paddingLeft: 6,
         });
+
         expect(styles({ mention: { paddingVertical: 0 } }).mention).toEqual({
             paddingTop: 0,
             paddingBottom: 0,
@@ -168,7 +175,11 @@ describe('EditorStyleSheet', () => {
         expect(styles({ mention: { color: 'red' } }).mention).toEqual({ color: '#ff0000ff' });
     });
 
-    it.each([ -1, Infinity, -Infinity, NaN, true ])('rejects invalid mention padding %s', value => {
+    it.each([ -1,
+        Infinity,
+        -Infinity,
+        NaN,
+        true ])('rejects invalid mention padding %s', value => {
         for (const key of [ 'padding',
             'paddingHorizontal',
             'paddingVertical',

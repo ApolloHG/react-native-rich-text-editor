@@ -82,22 +82,26 @@ describe('text colour toolbar item', () => {
         const raisedKeyboardTop = 72;
         const paletteSize = 64;
         const dimensions = jest.spyOn(Dimensions, 'get').mockReturnValue(window);
+
         const metrics = jest.spyOn(Keyboard, 'metrics').mockReturnValue({
             screenX: 0,
             screenY: keyboardTop,
             width: window.width,
             height: window.height - keyboardTop,
         });
+
         const colors = Array.from({ length: paletteSize }, (_, index) => ({
             color: RED,
             label: `Red ${index}`,
         }));
+
         try {
             const toolbar = renderColourToolbar(colourState(RED), {
                 ...item,
                 type: 'textColor',
                 colors,
             });
+
             fireEvent.press(toolbar.getByLabelText(BUTTON_LABEL));
             const card = () => toolbar.getByTestId(MENU_CARD_TEST_ID);
             const frame = () => StyleSheet.flatten(card().props.style);
@@ -112,6 +116,7 @@ describe('text colour toolbar item', () => {
                     endCoordinates: { screenY: raisedKeyboardTop },
                 });
             });
+
             expect(frame().maxHeight).toBeLessThan(initial.maxHeight);
             expect(frame().top + frame().maxHeight).toBeLessThan(raisedKeyboardTop);
 
@@ -120,15 +125,18 @@ describe('text colour toolbar item', () => {
             expect(scroll.props.scrollEnabled).not.toBe(false);
             expect(StyleSheet.flatten(scroll.props.contentContainerStyle).flexWrap).toBe('wrap');
             const swatches = within(scroll).getAllByTestId(SWATCH_TEST_ID);
+
             expect(frame().maxHeight).toBeGreaterThan(
                 StyleSheet.flatten(swatches[0].props.style).height
             );
+
             expect(swatchLabels(swatches)).toEqual([
                 ...colors.map(color => color.label),
                 'Default',
             ]);
+
             fireEvent.press(swatches[colors.length]);
-            expect(toolbar.onSetTextColor.mock.calls).toEqual([[null]]);
+            expect(toolbar.onSetTextColor.mock.calls).toEqual([ [ null ] ]);
             expect(toolbar.queryByTestId(MENU_CARD_TEST_ID)).toBeNull();
         } finally {
             dimensions.mockRestore();
@@ -205,9 +213,11 @@ describe('text colour toolbar item', () => {
             expect(button.props.accessibilityState.disabled).toBe(true);
             fireEvent.press(button);
             expect(toolbar.queryAllByTestId(SWATCH_TEST_ID)).toHaveLength(0);
+
             if (request) {
                 expect(request).not.toHaveBeenCalled();
             }
+
             toolbar.unmount();
         }
     });
@@ -259,6 +269,7 @@ describe('text colour toolbar item', () => {
             .filter(color => color != null && color !== 'transparent');
 
         expect(cardColor).toBe(surface);
+
         expect({ ringColor, defaultSwatchColors }).toEqual({
             ringColor: foreground,
             defaultSwatchColors: [ foreground, foreground ],

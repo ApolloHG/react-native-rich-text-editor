@@ -5,8 +5,6 @@ import { type useEditorToolbarItems } from './useEditorToolbarItems';
 import {
     unregisterEditorToolbarFrame,
     registerEditorToolbarFrame,
-    endEditorToolbarInteraction,
-    beginEditorToolbarInteraction,
 } from './EditorToolbarRegistry';
 import { KEYBOARD_FRAME_REMEASURE_DELAYS_MS } from './EditorToolbarVisuals';
 import { type ToolbarButton, type ToolbarGroupButton } from './EditorToolbarTypes';
@@ -32,11 +30,9 @@ export function useEditorToolbarInteractions(
         | 'expandedGroupKey'
         | 'windowHeight'
         | 'windowWidth'
-        | 'toolbarInteractionActiveRef'
         | 'setExpandedGroupKey'
         | 'setMenuState'
         | 'shouldRenderMentionSuggestions'
-        | 'preserveEditorFocus'
         | 'groupButtonRefs'
     > &
         Pick<
@@ -66,12 +62,10 @@ export function useEditorToolbarInteractions(
         endItems,
         windowHeight,
         windowWidth,
-        toolbarInteractionActiveRef,
         groupsByKey,
         setExpandedGroupKey,
         setMenuState,
         shouldRenderMentionSuggestions,
-        preserveEditorFocus,
         groupButtonRefs,
     } = context;
 
@@ -256,11 +250,6 @@ export function useEditorToolbarInteractions(
         return () => {
             cancelScheduledFramePublishes();
 
-            if (toolbarInteractionActiveRef.current) {
-                toolbarInteractionActiveRef.current = false;
-                endEditorToolbarInteraction();
-            }
-
             if (registrationId != null) {
                 unregisterEditorToolbarFrame(registrationId);
             }
@@ -269,7 +258,7 @@ export function useEditorToolbarInteractions(
                 unregisterEditorToolbarFrame(menuRegistrationId);
             }
         };
-    }, [ cancelScheduledFramePublishes, menuRegistrationIdRef, registrationIdRef, toolbarInteractionActiveRef ]);
+    }, [ cancelScheduledFramePublishes, menuRegistrationIdRef, registrationIdRef ]);
 
     useEffect(() => {
         if (!publishesFocusFrames && menuState == null) {
@@ -282,6 +271,7 @@ export function useEditorToolbarInteractions(
             if (menuState != null) {
                 setMenuKeyboardTop(event?.endCoordinates.screenY);
             }
+
             scheduleToolbarFramePublish();
         };
 
@@ -326,20 +316,6 @@ export function useEditorToolbarInteractions(
         setMenuState(null);
     }, [ setExpandedGroupKey, setMenuState ]);
 
-    const handleToolbarPressIn = useCallback(() => {
-        if (preserveEditorFocus && !toolbarInteractionActiveRef.current) {
-            toolbarInteractionActiveRef.current = true;
-            beginEditorToolbarInteraction();
-        }
-    }, [ preserveEditorFocus, toolbarInteractionActiveRef ]);
-
-    const handleToolbarPressOut = useCallback(() => {
-        if (preserveEditorFocus && toolbarInteractionActiveRef.current) {
-            toolbarInteractionActiveRef.current = false;
-            endEditorToolbarInteraction();
-        }
-    }, [ preserveEditorFocus, toolbarInteractionActiveRef ]);
-
     const handleGroupPress = useCallback((group: ToolbarGroupButton) => {
         if (group.isDisabled) {
             return;
@@ -377,8 +353,6 @@ export function useEditorToolbarInteractions(
 
     return {
         menuKeyboardTop,
-        handleToolbarPressIn,
-        handleToolbarPressOut,
         handleGroupPress,
         handleButtonPress,
         handleToolbarLayout,

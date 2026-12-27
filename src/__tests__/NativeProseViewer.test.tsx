@@ -427,7 +427,7 @@ describe('NativeProseViewer', () => {
 
             expect(warn.mock.calls).toEqual([
                 [
-                    "RichTextViewer: the schema does not declare node types 'bulletList', 'hardBreak', 'listItem', " +
+                    'RichTextViewer: the schema does not declare node types \'bulletList\', \'hardBreak\', \'listItem\', ' +
                         'so they render as placeholder chips. These names match tiptapCompatibleSchema; ' +
                         'use it as the schema.',
                 ],
@@ -455,7 +455,7 @@ describe('NativeProseViewer', () => {
 
             expect(warn.mock.calls).toEqual([
                 [
-                    "RichTextViewer: the schema does not declare node types 'bullet_list', 'callout', " +
+                    'RichTextViewer: the schema does not declare node types \'bullet_list\', \'callout\', ' +
                         'so they render as placeholder chips.',
                 ],
             ]);

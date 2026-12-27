@@ -7,6 +7,7 @@ import {
     okRecord,
     errRecord,
     mockNativeModule,
+    mockCollaborationTransportListeners,
     createHandle,
     expectNonRetryable,
     catchThrown,
@@ -283,13 +284,33 @@ describe('NativeEditorBridge v2', () => {
             );
         });
 
+        it('removes remaining transport listeners on destroy and makes unsubscribe idempotent', () => {
+            const handle = createHandle();
+            const first = handle.addCollaborationTransportListener(jest.fn());
+            const last = handle.addCollaborationTransportListener(jest.fn());
+            first();
+            expect(mockCollaborationTransportListeners.size).toBe(1);
+            handle.destroy();
+            expect(mockCollaborationTransportListeners.size).toBe(0);
+            first();
+            last();
+
+            for (const { value } of mockNativeModule.addListener.mock.results) {
+                expect(value.remove).toHaveBeenCalledTimes(1);
+            }
+
+            expect(() => handle.addErrorListener(jest.fn())).toThrow();
+        });
+
         it('destroys exactly once even when native cleanup re-enters destroy', () => {
             const handle = createHandle();
+
             mockNativeModule.editorV2Destroy.mockImplementationOnce(() => {
                 handle.destroy();
 
                 return okRecord(true);
             });
+
             handle.destroy();
             expect(handle.isDestroyed).toBe(true);
             expect(mockNativeModule.editorV2Destroy).toHaveBeenCalledTimes(1);

@@ -117,9 +117,10 @@ export function AtomHost({
     }, [ onLivenessChange ]);
 
     useEffect(() => {
-        livenessCallback.current?.(pinned, livenessInstance.current);
+        const instance = livenessInstance.current;
+        livenessCallback.current?.(pinned, instance);
 
-        return () => livenessCallback.current?.(false, livenessInstance.current);
+        return () => livenessCallback.current?.(false, instance);
     }, [ pinned ]);
 
     const updateAttrs = useCallback(

@@ -6,7 +6,7 @@ import {
     type EditorToolbarItem,
 } from './EditorToolbar';
 import type React from 'react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
     _assertNativeEditorDocumentHandle,
     _getNativeEditorDocumentHandleDescriptor,
@@ -15,17 +15,15 @@ import {
     type Selection,
 } from './NativeEditorBridge';
 import { type AtomComponent } from './atoms';
-import { normalizeDocumentJson } from './schemas';
+import { normalizeDocumentJson } from './schemaDocument';
 import { ExternalTextCompositionManager } from './ExternalTextComposition';
-import { useNativeEditorDocument } from './useNativeEditor';
+import { useNativeEditorBinding } from './useNativeEditor';
 import { normalizeEditorAddons, type MentionQueryChangeEvent } from './addons';
 import { type AtomViewport } from './AtomHost';
 import { useFocusPreservingFrames } from './useFocusPreservingFrames';
 import { type RichTextEditorDocumentProps, type RichTextEditorRef } from './RichTextEditorTypes';
 import {
     useSerializedValue,
-    stringifyCachedJson,
-    externalCompositionErrorPayload,
     EMPTY_ACTIVE_STATE,
     type AtomRenderState,
     allocateToolbarFrameOwnerId,
@@ -33,8 +31,6 @@ import {
 import {
     type NativeEditorViewHandle,
     type ExternalCompositionDisposalToken,
-    type ControlledValueDelivery,
-    type NativeEditorErrorBinding,
     type NativeAtomPosition,
     type TableToolbarSelection,
     type SelectionEventActiveState,
@@ -47,7 +43,8 @@ export function useRichTextEditorState(
         value,
         valueJSON,
         valueJSONRevision,
-        valueJSONUpdateMode = 'replace',
+        valueJSONUpdateMode,
+        valueSource,
         placeholder,
         editable = true,
         pasteMode = 'rich',
@@ -121,9 +118,10 @@ export function useRichTextEditorState(
     }, [ atoms ]);
 
     const serializedValueJson = useSerializedValue(
-        valueJSON,
-        doc => stringifyCachedJson(normalizeDocumentJson(doc, documentDescriptor)),
-        valueJSONRevision
+        value == null ? valueJSON : undefined,
+        doc => JSON.stringify(normalizeDocumentJson(doc, documentDescriptor)),
+        valueJSONRevision,
+        documentHandle
     );
 
     const controlledValueJSON = useMemo(
@@ -176,136 +174,11 @@ export function useRichTextEditorState(
         };
     }, [ externalCompositionManager ]);
 
-    const controlledValueKey =
-        value != null
-            ? `html:${value}`
-            : serializedValueJson == null
-                ? null
-                : `json:${serializedValueJson}`;
-
-    const currentControlledValue: ControlledValueDelivery = {
-        manager: externalCompositionManager,
-        key: controlledValueKey,
+    const { document, binding, isCurrentStateBinding } = useNativeEditorBinding({
+        handle: documentHandle,
         value,
         valueJSON: controlledValueJSON,
-    };
-
-    const deliveredControlledValueRef = useRef<ControlledValueDelivery>(currentControlledValue);
-
-    if (
-        deliveredControlledValueRef.current.manager !== externalCompositionManager ||
-        valueJSONUpdateMode !== 'reset' ||
-        controlledValueKey == null ||
-        deliveredControlledValueRef.current.key === controlledValueKey
-    ) {
-        deliveredControlledValueRef.current = currentControlledValue;
-    }
-
-    const latestControlledValueRef = useRef({
-        ...currentControlledValue,
-        mode: valueJSONUpdateMode,
-        handle: documentHandle,
-    });
-
-    latestControlledValueRef.current = {
-        ...currentControlledValue,
-        mode: valueJSONUpdateMode,
-        handle: documentHandle,
-    };
-
-    const pendingResetCancellationRef = useRef<{
-        manager: ExternalTextCompositionManager;
-    } | null>(null);
-
-    const blockedControlledResetRef = useRef<{
-        manager: ExternalTextCompositionManager;
-        key: string;
-    } | null>(null);
-
-    const [ , setControlledResetRevision ] = useState(0);
-
-    useLayoutEffect(() => {
-        if (
-            valueJSONUpdateMode !== 'reset' ||
-            controlledValueKey == null ||
-            deliveredControlledValueRef.current.manager !== externalCompositionManager ||
-            deliveredControlledValueRef.current.key === controlledValueKey ||
-            pendingResetCancellationRef.current?.manager === externalCompositionManager ||
-            (blockedControlledResetRef.current?.manager === externalCompositionManager &&
-                blockedControlledResetRef.current.key === controlledValueKey)
-        ) {
-            return;
-        }
-
-        const pending = { manager: externalCompositionManager };
-        pendingResetCancellationRef.current = pending;
-
-        void externalCompositionManager.cancelForDocumentChange().then(
-            () => {
-                if (pendingResetCancellationRef.current !== pending) {
-                    return;
-                }
-
-                pendingResetCancellationRef.current = null;
-                const latest = latestControlledValueRef.current;
-
-                if (
-                    latest.manager !== externalCompositionManager ||
-                    latest.mode !== 'reset' ||
-                    latest.key == null ||
-                    deliveredControlledValueRef.current.key === latest.key ||
-                    latest.handle.isDestroyed ||
-                    managerDisposalsRef.current.has(externalCompositionManager)
-                ) {
-                    return;
-                }
-
-                blockedControlledResetRef.current = null;
-
-                deliveredControlledValueRef.current = {
-                    manager: latest.manager,
-                    key: latest.key,
-                    value: latest.value,
-                    valueJSON: latest.valueJSON,
-                };
-
-                setControlledResetRevision(revision => revision + 1);
-            },
-            (error: unknown) => {
-                if (pendingResetCancellationRef.current !== pending) {
-                    return;
-                }
-
-                pendingResetCancellationRef.current = null;
-                const latest = latestControlledValueRef.current;
-
-                if (
-                    latest.manager !== externalCompositionManager ||
-                    latest.mode !== 'reset' ||
-                    latest.key == null ||
-                    deliveredControlledValueRef.current.key === latest.key ||
-                    latest.handle.isDestroyed ||
-                    managerDisposalsRef.current.has(externalCompositionManager)
-                ) {
-                    return;
-                }
-
-                blockedControlledResetRef.current = {
-                    manager: externalCompositionManager,
-                    key: latest.key,
-                };
-
-                latest.handle.bridge._emitAutonomousError(externalCompositionErrorPayload(error));
-            }
-        );
-    }, [ controlledValueKey, externalCompositionManager, valueJSONUpdateMode ]);
-
-    const deliveredControlledValue = deliveredControlledValueRef.current;
-
-    const document = useNativeEditorDocument({
-        handle: documentHandle,
-        value: deliveredControlledValue.value,
-        valueJSON: deliveredControlledValue.valueJSON,
+        valueSource,
         valueJSONUpdateMode,
         revisionSignal: documentRevision ?? null,
         onDocumentChange,
@@ -313,51 +186,7 @@ export function useRichTextEditorState(
         onContentChangeJSON,
         onHistoryStateChange,
         onLocalCommit,
-    });
-
-    const nativeErrorBindingRef = useRef<NativeEditorErrorBinding>({
-        handle: documentHandle,
-        editorId,
-        generation: 0,
-        mounted: true,
-    });
-
-    if (nativeErrorBindingRef.current.handle !== documentHandle) {
-        nativeErrorBindingRef.current = {
-            handle: documentHandle,
-            editorId,
-            generation: nativeErrorBindingRef.current.generation + 1,
-            mounted: true,
-        };
-    }
-
-    const nativeErrorBinding = nativeErrorBindingRef.current;
-
-    useEffect(() => {
-        const currentBinding = nativeErrorBindingRef.current;
-
-        if (
-            currentBinding !== nativeErrorBinding &&
-            !currentBinding.mounted &&
-            currentBinding.handle === nativeErrorBinding.handle &&
-            currentBinding.editorId === nativeErrorBinding.editorId &&
-            currentBinding.generation === nativeErrorBinding.generation + 1
-        ) {
-            nativeErrorBindingRef.current = nativeErrorBinding;
-        }
-
-        return () => {
-            if (nativeErrorBindingRef.current !== nativeErrorBinding) {
-                return;
-            }
-
-            nativeErrorBindingRef.current = {
-                ...nativeErrorBinding,
-                generation: nativeErrorBinding.generation + 1,
-                mounted: false,
-            };
-        };
-    }, [ nativeErrorBinding ]);
+    }, externalCompositionManager);
 
     const onSelectionChangeRef = useRef(onSelectionChange);
 
@@ -475,12 +304,6 @@ export function useRichTextEditorState(
 
     const latestRevisionRef = useRef<string | null>(null);
 
-    const currentPushedUpdateEditorIdRef = useRef(editorId);
-
-    currentPushedUpdateEditorIdRef.current = editorId;
-
-    const pushedUpdateBindingGenerationRef = useRef(0);
-
     const pushRevisionRef = useRef(0);
 
     const lastPushedEngineRevisionRef = useRef<string | null>(null);
@@ -531,7 +354,6 @@ export function useRichTextEditorState(
             setIsFocused(false);
         }
 
-        pushedUpdateBindingGenerationRef.current += 1;
         revisionScopeEditorIdRef.current = editorId;
         latestRevisionScopeEditorIdRef.current = null;
         latestRevisionRef.current = null;
@@ -612,8 +434,6 @@ export function useRichTextEditorState(
         activeStateKeyRef,
         selectionEventActiveStateRef,
         onActiveStateChangeRef,
-        pushedUpdateBindingGenerationRef,
-        currentPushedUpdateEditorIdRef,
         pushRevisionRef,
         lastPushedEngineRevisionRef,
         setPushedUpdate,
@@ -636,8 +456,8 @@ export function useRichTextEditorState(
         externalCompositionManager,
         lastAcceptedNativeCommitRevisionRef,
         latestPresentedStateRevisionRef,
-        nativeErrorBindingRef,
-        nativeErrorBinding,
+        binding,
+        isCurrentStateBinding,
         onSelectionChangeRef,
         onTableSelectionGeometryChangeRef,
         isFocusedRef,

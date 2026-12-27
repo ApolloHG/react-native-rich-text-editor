@@ -1,4 +1,5 @@
-import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { isPlainRecord } from './JsonObject';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { View, type LayoutChangeEvent, type NativeSyntheticEvent } from 'react-native';
 
 import { serializeEditorAtoms, type AtomNodeDefinition, type AtomAttrsUpdate } from './atoms';
@@ -50,10 +51,6 @@ type Measurements = Record<string, Measurement>;
 type UpdateHandler = (event: RichTextViewerAtomAttrsUpdateEvent) => void | Promise<void>;
 let nextGeneration = 0;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return value != null && typeof value === 'object' && !Array.isArray(value);
-}
-
 function isCanonicalPresentationSequence(value: unknown): value is string {
     return typeof value === 'string' &&
         /^(?:[1-9][0-9]*)$/.test(value) &&
@@ -72,7 +69,7 @@ function parseEnvelope(json: string): { values: unknown[]; presentationSequence?
     if (Array.isArray(parsed)) {
         return { values: parsed };
     } else if (
-        isRecord(parsed) &&
+        isPlainRecord(parsed) &&
         parsed.format === 'viewer-atoms-v2' &&
         isCanonicalPresentationSequence(parsed.presentationSequence) &&
         Array.isArray(parsed.atoms)
@@ -88,13 +85,12 @@ function parsePositions(
     definitions: ReadonlyMap<string, AtomNodeDefinition<any>>,
     snapshot: string
 ): AtomPosition[] {
-
     const seen = new Set<number>();
     const identities = new Set<string>();
 
     const positions = values.map((value: unknown) => {
         if (
-            !isRecord(value) ||
+            !isPlainRecord(value) ||
             typeof value.nodeType !== 'string' ||
             !definitions.has(value.nodeType) ||
             !Number.isInteger(value.docPos) ||
@@ -116,13 +112,13 @@ function parsePositions(
         if (value.presentation != null) {
             const rawPresentation = value.presentation;
 
-            if (!isRecord(rawPresentation) || typeof rawPresentation.candidate !== 'boolean') {
+            if (!isPlainRecord(rawPresentation) || typeof rawPresentation.candidate !== 'boolean') {
                 throw new Error('Invalid prepared atom presentation.');
             }
 
             const rawClip = rawPresentation.clip;
 
-            if (!isRecord(rawClip) ||
+            if (!isPlainRecord(rawClip) ||
                 ![ 'x', 'y', 'width', 'height' ].every(
                     key => typeof rawClip[key] === 'number' && Number.isFinite(rawClip[key])
                 ) ||
@@ -144,7 +140,7 @@ function parsePositions(
 
         const attrs: unknown = JSON.parse(value.attrsJson);
 
-        if (!isRecord(attrs)) {
+        if (!isPlainRecord(attrs)) {
             throw new Error('Atom attributes must be a JSON object.');
         }
 
@@ -167,7 +163,9 @@ function parsePositions(
         identities.add(key);
         seen.add(Number(value.docPos));
 
-        return { ...value, attrs, key, atomId, presentation } as AtomPosition;
+        return {
+            ...value, attrs, key, atomId, presentation,
+        } as AtomPosition;
     });
 
     return positions;
@@ -238,6 +236,7 @@ export function useViewerAtoms({
     const mountedMeasurements = useRef(new Map<string, { nodeType: string; size: Measurement }>());
     const lastPresentationSequence = useRef<string | undefined>(undefined);
     const lastV2Identity = useRef<string | undefined>(undefined);
+
     const [ pinnedHosts, setPinnedHosts ] = useState<ReadonlyMap<string, {
         instance: object;
         pinned: boolean;
@@ -339,6 +338,7 @@ export function useViewerAtoms({
             } else if (lastV2Identity.current === identity) {
                 return;
             }
+
             const next = parsePositions(envelope.values, latest.definitions, latest.snapshot);
             const retainedMeasurements: Measurements = {};
             const retainedKeys = new Set<string>();
@@ -373,6 +373,7 @@ export function useViewerAtoms({
                 previous?.generation === value.generation && previous.json === value.atomsJson
                     ? previous
                     : { generation: value.generation, json: value.atomsJson, positions: next });
+
             if (envelope.presentationSequence != null) {
                 lastPresentationSequence.current = envelope.presentationSequence;
                 lastV2Identity.current = identity;
@@ -568,11 +569,13 @@ export function useViewerAtoms({
             }
 
             const next = new Map(previous);
+
             if (pinned) {
                 next.set(key, { instance, pinned });
             } else {
                 next.delete(key);
             }
+
             return next;
         });
     }, []);
@@ -652,7 +655,7 @@ export function useViewerAtoms({
             ];
         }
 
-        return [(
+        return [ (
             <View
                 key={atom.key}
                 collapsable={false}
@@ -670,7 +673,7 @@ export function useViewerAtoms({
             >
                 {host}
             </View>
-        )];
+        ) ];
     });
 
     return {

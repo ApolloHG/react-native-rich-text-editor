@@ -401,9 +401,11 @@ describe('NativeProseViewer custom atoms', () => {
         });
 
         view.rerender(<NativeProseViewer contentJSON={content} atoms={[]} />);
+
         expect(warn.mock.calls).toEqual([
-            [ "RichTextViewer: the schema does not declare node types 'counterCard', so they render as placeholder chips." ],
+            [ 'RichTextViewer: the schema does not declare node types \'counterCard\', so they render as placeholder chips.' ],
         ]);
+
         warn.mockRestore();
         view.rerender(<NativeProseViewer contentJSON={content} atoms={atoms} />);
         publish(view);
@@ -661,6 +663,7 @@ describe('NativeProseViewer custom atoms', () => {
                 candidate: false,
             },
         };
+
         const first = {
             ...position,
             presentation: {
@@ -668,14 +671,17 @@ describe('NativeProseViewer custom atoms', () => {
                 candidate: true,
             },
         };
+
         const view = render(<NativeProseViewer contentJSON={content} atoms={atoms} />);
 
         publishPresentation(view, '1', [ first, second ]);
         expect(view.getAllByTestId('counter')).toHaveLength(1);
         const measurementLayer = view.UNSAFE_getByType(AtomHost).parent!;
+
         expect(measurementLayer.props.style).toEqual({
             position: 'absolute', left: -8, top: -6, width: 276,
         });
+
         expect(measurementLayer.parent!.parent!.props.style).toEqual(expect.objectContaining({
             overflow: 'hidden', left: 20, top: 30, width: 40, height: 50,
         }));
@@ -683,12 +689,14 @@ describe('NativeProseViewer custom atoms', () => {
         fireEvent(view.getByTestId('counter').parent!, 'layout', {
             nativeEvent: { layout: { width: 276, height: 123, x: 0, y: 0 } },
         });
+
         publishPresentation(view, '2', [
             { ...first, presentation: { ...first.presentation, candidate: false } },
             second,
         ]);
 
         expect(view.queryByTestId('counter')).toBeNull();
+
         expect(
             JSON.parse(view.getByTestId('prepared-prose-viewer').props.themeJson).viewerAtoms
                 .measurements['0']
@@ -696,6 +704,7 @@ describe('NativeProseViewer custom atoms', () => {
 
         publishPresentation(view, '3', [ first, second ]);
         expect(view.getAllByTestId('counter')).toHaveLength(1);
+
         expect(
             JSON.parse(view.getByTestId('prepared-prose-viewer').props.themeJson).viewerAtoms
                 .measurements['0']
@@ -704,19 +713,25 @@ describe('NativeProseViewer custom atoms', () => {
 
     it('keeps the newest valid presentation envelope after stale and malformed events', () => {
         const onError = jest.fn();
+
         const view = render(
             <NativeProseViewer contentJSON={content} atoms={atoms} onError={onError} />
         );
-        const newest = { ...position, y: 91, presentation: {
-            clip: { x: 0, y: 90, width: 276, height: 80 }, candidate: true,
-        } };
+
+        const newest = { ...position,
+            y: 91,
+            presentation: {
+                clip: { x: 0, y: 90, width: 276, height: 80 }, candidate: true,
+            } };
 
         publishPresentation(view, '2', [ newest ]);
         publishPresentation(view, '1', [ { ...newest, attrsJson: '[]' } ]);
         publishPresentation(view, '1', []);
+
         expect(
             view.UNSAFE_getAllByType(View).some(node => node.props.style?.top === 91)
         ).toBe(true);
+
         expect(onError).not.toHaveBeenCalled();
 
         publishPresentation(view, '3', [ { ...newest, presentation: { clip: { x: 0 }, candidate: true } } ]);
@@ -727,11 +742,15 @@ describe('NativeProseViewer custom atoms', () => {
 
     it('pins an active table host until its liveness callback releases it', () => {
         let setActive!: (active: boolean) => void;
+
         const ActiveCounter = (props: AtomComponentProps) => {
             setActive = props.setActive;
+
             return <View testID={'active-counter'} atomProps={props} />;
         };
+
         const definition = { ...atom, component: ActiveCounter };
+
         const tableAtom = {
             ...position,
             presentation: {
@@ -739,13 +758,16 @@ describe('NativeProseViewer custom atoms', () => {
                 candidate: true,
             },
         };
+
         const view = render(<NativeProseViewer contentJSON={content} atoms={[ definition ]} />);
 
         publishPresentation(view, '1', [ tableAtom ]);
         act(() => setActive(true));
+
         publishPresentation(view, '2', [
             { ...tableAtom, presentation: { ...tableAtom.presentation, candidate: false } },
         ]);
+
         expect(view.getByTestId('active-counter')).toBeTruthy();
 
         act(() => setActive(false));
@@ -753,15 +775,22 @@ describe('NativeProseViewer custom atoms', () => {
     });
 
     it('pins a focused table host until blur after leaving candidates', () => {
-        const tableAtom = { ...position, presentation: {
-            clip: { x: 12, y: 24, width: 276, height: 80 }, candidate: true,
-        } };
+        const tableAtom = {
+            ...position,
+            presentation: {
+                clip: { x: 12, y: 24, width: 276, height: 80 },
+                candidate: true,
+            },
+        };
+
         const view = render(<NativeProseViewer contentJSON={content} atoms={atoms} />);
         publishPresentation(view, '1', [ tableAtom ]);
         fireEvent(view.getByTestId('atom-host'), 'focus');
+
         publishPresentation(view, '2', [ {
             ...tableAtom, presentation: { ...tableAtom.presentation, candidate: false },
         } ]);
+
         expect(view.getByTestId('counter')).toBeTruthy();
         fireEvent(view.getByTestId('atom-host'), 'blur');
         expect(view.queryByTestId('counter')).toBeNull();
@@ -769,25 +798,55 @@ describe('NativeProseViewer custom atoms', () => {
 
     it('retains a pending atom update across a geometry-only candidate exit', async() => {
         let finish!: () => void;
-        const deferred = new Promise<void>(resolve => { finish = resolve; });
+
+        const deferred = new Promise<void>(resolve => {
+            finish = resolve;
+        });
+
         const onUpdateAtomAttrs = jest.fn(() => deferred);
-        const tableAtom = { ...position, presentation: {
-            clip: { x: 12, y: 24, width: 276, height: 80 }, candidate: true,
-        } };
-        const view = render(<NativeProseViewer contentJSON={content} atoms={atoms}
-            readOnly={false} onUpdateAtomAttrs={onUpdateAtomAttrs} />);
+
+        const tableAtom = {
+            ...position,
+            presentation: {
+                clip: { x: 12, y: 24, width: 276, height: 80 },
+                candidate: true,
+            },
+        };
+
+        const view = render(
+            <NativeProseViewer
+                contentJSON={content}
+                atoms={atoms}
+                readOnly={false}
+                onUpdateAtomAttrs={onUpdateAtomAttrs}
+            />
+        );
+
         publishPresentation(view, '1', [ tableAtom ]);
         let pending!: Promise<void>;
-        act(() => { pending = view.getByTestId('counter').props.atomProps.updateAttrs({ count: 3 }); });
+
+        act(() => {
+            pending = view.getByTestId('counter').props.atomProps.updateAttrs({ count: 3 });
+        });
+
         expect(onUpdateAtomAttrs).toHaveBeenCalledTimes(1);
         expect(view.getByTestId('counter').props.atomProps.updatePending).toBe(true);
+
         publishPresentation(view, '2', [ {
-            ...tableAtom, x: -400,
+            ...tableAtom,
+            x: -400,
             presentation: { clip: { x: 12, y: 24, width: 0, height: 0 }, candidate: false },
         } ]);
+
         expect(view.getByTestId('counter')).toBeTruthy();
-        await act(async() => { finish(); await pending; });
+
+        await act(async() => {
+            finish();
+            await pending;
+        });
+
         expect(view.queryByTestId('counter')).toBeNull();
+
         expect(onUpdateAtomAttrs).toHaveBeenCalledWith(expect.objectContaining({
             docPos: 0, attrs: { count: 2 }, partial: { count: 3 },
         }));
@@ -795,17 +854,38 @@ describe('NativeProseViewer custom atoms', () => {
 
     it('keeps a replacement pinned when a retired host finishes its update', async() => {
         let finish!: () => void;
-        const deferred = new Promise<void>(resolve => { finish = resolve; });
+
+        const deferred = new Promise<void>(resolve => {
+            finish = resolve;
+        });
+
         const onUpdateAtomAttrs = jest.fn(() => deferred);
-        const tableAtom = { ...position, presentation: {
-            clip: { x: 12, y: 24, width: 276, height: 80 }, candidate: true,
-        } };
-        const view = render(<NativeProseViewer contentJSON={content} atoms={atoms}
-            readOnly={false} onUpdateAtomAttrs={onUpdateAtomAttrs} />);
+
+        const tableAtom = {
+            ...position,
+            presentation: {
+                clip: { x: 12, y: 24, width: 276, height: 80 },
+                candidate: true,
+            },
+        };
+
+        const view = render(
+            <NativeProseViewer
+                contentJSON={content}
+                atoms={atoms}
+                readOnly={false}
+                onUpdateAtomAttrs={onUpdateAtomAttrs}
+            />
+        );
+
         publishPresentation(view, '1', [ tableAtom ]);
         const retiredHost = view.UNSAFE_getByType(AtomHost);
         let pending!: Promise<void>;
-        act(() => { pending = view.getByTestId('counter').props.atomProps.updateAttrs({ count: 3 }); });
+
+        act(() => {
+            pending = view.getByTestId('counter').props.atomProps.updateAttrs({ count: 3 });
+        });
+
         expect(view.getByTestId('counter').props.atomProps.updatePending).toBe(true);
         publishPresentation(view, '2', []);
         expect(view.queryByTestId('counter')).toBeNull();
@@ -813,24 +893,34 @@ describe('NativeProseViewer custom atoms', () => {
         expect(view.UNSAFE_getByType(AtomHost)).not.toBe(retiredHost);
         expect(view.getByTestId('counter').props.atomProps.updatePending).toBe(false);
         fireEvent(view.getByTestId('atom-host'), 'focus');
+
         publishPresentation(view, '4', [ {
             ...tableAtom,
             presentation: { clip: { x: 12, y: 24, width: 0, height: 0 }, candidate: false },
         } ]);
-        await act(async() => { finish(); await pending; });
+
+        await act(async() => {
+            finish();
+            await pending;
+        });
+
         expect(view.getByTestId('counter')).toBeTruthy();
         const measurementLayer = view.UNSAFE_getByType(AtomHost).parent!;
         expect(measurementLayer.props.style.width).toBe(276);
+
         expect(measurementLayer.parent!.parent!.props.style).toEqual(expect.objectContaining({
             width: 0, height: 0, overflow: 'hidden',
         }));
+
         fireEvent(view.getByTestId('atom-host'), 'blur');
         expect(view.queryByTestId('counter')).toBeNull();
         publishPresentation(view, '5', [ tableAtom ]);
         expect(view.getByTestId('counter')).toBeTruthy();
+
         publishPresentation(view, '6', [ {
             ...tableAtom, presentation: { ...tableAtom.presentation, candidate: false },
         } ]);
+
         expect(view.queryByTestId('counter')).toBeNull();
     });
 
@@ -851,7 +941,13 @@ describe('NativeProseViewer custom atoms', () => {
         expect(view.getByTestId('counter')).toBeTruthy();
     });
 
-    it.each([ '0', '01', '-1', '+1', '1.0', '1e2', '18446744073709551616' ])(
+    it.each([ '0',
+        '01',
+        '-1',
+        '+1',
+        '1.0',
+        '1e2',
+        '18446744073709551616' ])(
         'rejects invalid presentation sequence %s without poisoning freshness', sequence => {
             const onError = jest.fn();
             const view = render(<NativeProseViewer contentJSON={content} atoms={atoms} onError={onError} />);

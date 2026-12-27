@@ -103,7 +103,9 @@ function renderEditor(props: Partial<RichTextEditorProps> & { toolbarItems: read
         return request.command;
     };
 
-    return { handle, rendered, view, selectWithColour, serialisedItems, lastCommand };
+    return {
+        handle, rendered, view, selectWithColour, serialisedItems, lastCommand,
+    };
 }
 
 describe('NativeRichTextEditor text colour toolbar item', () => {
@@ -126,6 +128,7 @@ describe('NativeRichTextEditor text colour toolbar item', () => {
                 ],
             },
         ]);
+
         editor.handle.destroy();
     });
 
@@ -147,6 +150,7 @@ describe('NativeRichTextEditor text colour toolbar item', () => {
         const editor = renderEditor({ toolbarItems: [ paletteItem ], onRequestTextColor });
 
         editor.selectWithColour(null);
+
         expect(editor.serialisedItems()).toEqual([
             {
                 type: 'action',
@@ -169,6 +173,7 @@ describe('NativeRichTextEditor text colour toolbar item', () => {
                 editable={false}
             />
         );
+
         expect(editor.serialisedItems()[0]).toMatchObject({ isDisabled: true });
         editor.handle.destroy();
     });
@@ -199,6 +204,7 @@ describe('NativeRichTextEditor text colour toolbar item', () => {
                     onRequestTextColor={onRequestTextColor}
                 />
             );
+
             serialisedTypes.push(editor.serialisedItems()[0].type);
         }
 
@@ -225,6 +231,7 @@ describe('NativeRichTextEditor text colour toolbar item', () => {
         expect(context.selection).toEqual(expect.objectContaining({ type: 'text' }));
 
         act(() => context.setColor('#1e88e5'));
+
         expect(editor.lastCommand()).toEqual({
             type: 'setTextColor',
             color: BLUE,
@@ -255,6 +262,7 @@ describe('NativeRichTextEditor text colour toolbar item', () => {
                 isDisabled: true,
             },
         ]);
+
         editor.handle.destroy();
     });
 

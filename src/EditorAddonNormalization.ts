@@ -1,3 +1,4 @@
+import { isPlainRecord } from './JsonObject';
 import type {
     CodeHighlightingAddonOptions,
     EditorAddons,
@@ -7,10 +8,6 @@ import type {
 export interface NormalizedEditorAddons {
     mentions?: Readonly<MentionsAddonOptions>;
     codeHighlighting?: CodeHighlightingAddonOptions;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 export function normalizeEditorAddons(addons?: EditorAddons): NormalizedEditorAddons {
@@ -32,7 +29,7 @@ export function normalizeEditorAddons(addons?: EditorAddons): NormalizedEditorAd
 
         const path = `addons[${index}]`;
 
-        if (!isRecord(addon)) {
+        if (!isPlainRecord(addon)) {
             throw new Error(`${path} must be an addon descriptor.`);
         }
 
@@ -54,7 +51,7 @@ export function normalizeEditorAddons(addons?: EditorAddons): NormalizedEditorAd
 
         ids.add(addon.capability);
 
-        if (!isRecord(addon.options)) {
+        if (!isPlainRecord(addon.options)) {
             throw new Error(`${path}.options must be an object.`);
         }
 

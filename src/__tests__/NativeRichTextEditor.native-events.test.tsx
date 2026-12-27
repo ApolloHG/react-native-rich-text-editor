@@ -267,15 +267,23 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
 
         const moveCaret = (offset: number, activeState = projection.activeState) => {
             stateRevision += 1n;
+
             act(() => {
                 getByTestId('native-editor-view').props.onSelectionChange({ nativeEvent: {
                     ...capturedSelection.newerSelectionPayload,
                     editorId: handle.editorId,
                     anchor: offset,
                     head: offset,
-                    stateJson: JSON.stringify({ ...projection, stateRevision: String(stateRevision), activeState,
-                        selection: { ...projection.selection, anchor: offset, head: offset,
-                            anchorScalar: offset - 1, headScalar: offset - 1 } }),
+                    stateJson: JSON.stringify({ ...projection,
+                        stateRevision: String(stateRevision),
+                        activeState,
+                        selection: {
+                            ...projection.selection,
+                            anchor: offset,
+                            head: offset,
+                            anchorScalar: offset - 1,
+                            headScalar: offset - 1,
+                        } }),
                 } });
             });
         };
@@ -309,6 +317,7 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
             selection: Record<string, unknown>;
             activeState: { marks: Record<string, boolean> };
         };
+
         const boldState = { ...projection.activeState, marks: { ...projection.activeState.marks, bold: true } };
 
         it('drops a queued caret event while parent cleanup destroys the native session', () => {
@@ -328,6 +337,7 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
 
             const view = render(<Owner />);
             const { onSelectionChange: deliverSelection } = view.getByTestId('native-editor-view').props;
+
             const selection = {
                 nativeEvent: {
                     ...capturedSelection.newerSelectionPayload,
@@ -339,7 +349,9 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
                     }),
                 },
             };
+
             const destroy = mockNativeModule.editorV2Destroy.getMockImplementation()!;
+
             mockNativeModule.editorV2Destroy.mockImplementationOnce((editorId: string) => {
                 const result = destroy(editorId);
                 // Native view invalidation can deliver a final event before destroy returns.
@@ -347,6 +359,7 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
 
                 return result;
             });
+
             mockNativeModule.editorV2RenderState.mockClear();
 
             view.unmount();
@@ -365,31 +378,49 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
             const ref = createRef<NativeRichTextEditorRef>();
             const onSelectionChange = jest.fn();
             const onActiveStateChange = jest.fn();
+
             const rendered = render(
                 <NativeRichTextEditor ref={ref} documentHandle={handle} toolbarPlacement={'inline'}
                     onSelectionChange={onSelectionChange} onActiveStateChange={onActiveStateChange}
                 />
             );
+
             let stateRevision = BigInt(capturedSelection.selectionStateRevision);
+
             const moveCaret = (offset: number, active: { activeState: unknown } | { activeStateRevision: string }) => {
                 stateRevision += 1n;
                 const revision = String(stateRevision);
+
                 act(() => {
                     rendered.getByTestId('native-editor-view').props.onSelectionChange({ nativeEvent: {
                         ...capturedSelection.newerSelectionPayload,
                         editorId: handle.editorId,
                         anchor: offset,
                         head: offset,
-                        stateJson: JSON.stringify({ ...projection, activeState: undefined, ...active,
+                        stateJson: JSON.stringify({
+                            ...projection,
+                            activeState: undefined,
+                            ...active,
                             stateRevision: revision,
-                            selection: { ...projection.selection, anchor: offset, head: offset,
-                                anchorScalar: offset - 1, headScalar: offset - 1 } }),
+                            selection: {
+                                ...projection.selection,
+                                anchor: offset,
+                                head: offset,
+                                anchorScalar: offset - 1,
+                                headScalar: offset - 1,
+                            },
+                        }),
                     } });
                 });
+
                 return revision;
             };
+
             const boldSelected = () => rendered.getByLabelText('Bold').props.accessibilityState.selected as boolean;
-            return { handle, ref, rendered, onSelectionChange, onActiveStateChange, moveCaret, boldSelected };
+
+            return {
+                handle, ref, rendered, onSelectionChange, onActiveStateChange, moveCaret, boldSelected,
+            };
         };
 
         it('keeps the last emitted active state when a caret move omits it', () => {
@@ -402,12 +433,15 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
 
             for (const offset of [ 3, 4, 5 ]) {
                 editor.moveCaret(offset, { activeStateRevision: boldRevision });
+
                 expect(editor.onSelectionChange).toHaveBeenLastCalledWith(
-                    expect.objectContaining({ anchor: offset, head: offset }));
+                    expect.objectContaining({ anchor: offset, head: offset })
+                );
             }
 
             expect({ refetches: renderState.mock.calls.length, activeStateChanges: editor.onActiveStateChange.mock.calls })
                 .toEqual({ refetches: 0, activeStateChanges: [] });
+
             expect(editor.boldSelected()).toBe(true);
             editor.moveCaret(6, { activeState: projection.activeState });
             expect(editor.boldSelected()).toBe(false);
@@ -422,8 +456,11 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
 
             expect(renderState).toHaveBeenCalledTimes(1);
             expect(editor.onSelectionChange).toHaveBeenLastCalledWith(expect.objectContaining({ anchor: 3, head: 3 }));
+
             expect(editor.boldSelected()).toBe(
-                editor.handle.bridge.renderState().activeState.marks.bold === true);
+                editor.handle.bridge.renderState().activeState.marks.bold === true
+            );
+
             editor.handle.destroy();
         });
 
@@ -439,8 +476,11 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
             editor.moveCaret(3, { activeStateRevision: boldRevision });
 
             expect(renderState).toHaveBeenCalledTimes(1);
+
             expect(editor.boldSelected()).toBe(
-                editor.handle.bridge.renderState().activeState.marks.bold === true);
+                editor.handle.bridge.renderState().activeState.marks.bold === true
+            );
+
             editor.handle.destroy();
         });
 
@@ -448,14 +488,17 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
             const editor = renderEditor();
             const other = createV2LocalHandle(V2_INITIAL_DOC);
             const boldRevision = editor.moveCaret(2, { activeState: boldState });
+
             editor.rendered.rerender(
                 <NativeRichTextEditor ref={editor.ref} documentHandle={other} toolbarPlacement={'inline'} />
             );
+
             editor.rendered.rerender(
                 <NativeRichTextEditor ref={editor.ref} documentHandle={editor.handle} toolbarPlacement={'inline'}
                     onSelectionChange={editor.onSelectionChange}
                 />
             );
+
             const renderState = jest.spyOn(editor.handle.bridge, 'renderState');
 
             editor.moveCaret(3, { activeStateRevision: boldRevision });
@@ -483,9 +526,11 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
         } }));
 
         expect(engineState.activeState.insertableNodes).toContain('image');
+
         expect(getByLabelText('Image').props.accessibilityState).toEqual(
             expect.objectContaining({ disabled: false })
         );
+
         handle.destroy();
     });
 

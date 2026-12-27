@@ -22,6 +22,7 @@ describe('text colour conversion', () => {
         expect(activeTextColor({ markAttrs: { textStyle: { color: '#e53935ff' } } })).toBe(
             '#e53935ff'
         );
+
         expect(activeTextColor({ markAttrs: { textStyle: { color: null } } })).toBeNull();
         expect(activeTextColor({ markAttrs: {} })).toBeNull();
     });

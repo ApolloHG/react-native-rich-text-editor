@@ -40,6 +40,7 @@ const TABLE_EDGES: readonly TableEdge[] = [ 'before', 'after' ];
 export const TABLE_SELECTION_COORDINATE_SPACE = 'window';
 const TABLE_SELECTION_RECT_FIELDS = [ 'x', 'y', 'width', 'height' ];
 const TABLE_SELECTION_CLEARED_FIELDS = [ 'editorId' ];
+
 const TABLE_SELECTION_GEOMETRY_FIELDS = [
     'editorId',
     'documentRevision',
@@ -51,6 +52,7 @@ const TABLE_SELECTION_GEOMETRY_FIELDS = [
     'safeArea',
     'editMenuVisible',
 ];
+
 const TABLE_SELECTION_KEYBOARD_FIELD = 'keyboard';
 const REACT_NATIVE_EVENT_ENVELOPE_FIELDS = [ 'target', 'timeStamp' ];
 const TABLE_HEADER_TARGETS: readonly TableHeaderTarget[] = [ 'row', 'column', 'cell' ];
@@ -192,6 +194,7 @@ export function normalizeTableCommand(command: unknown): TableCommandRequest {
                     headCell: cellPosition(command.headCell, 'headCell'),
                 },
             };
+
         case 'goToTableCell': {
             requireFields(command, type, [ 'direction', 'appendRow' ]);
             const step = TABLE_CELL_STEPS.get(command.direction);
@@ -209,6 +212,7 @@ export function normalizeTableCommand(command: unknown): TableCommandRequest {
                 },
             };
         }
+
         default:
             return invalidTableCommand('type');
     }

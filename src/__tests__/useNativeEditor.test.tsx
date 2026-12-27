@@ -12,9 +12,10 @@ import { NativeEditorEngineBoundaryError } from '../NativeEditorBoundaryError';
 import {
     _resetNativeModuleCache,
     createNativeEditorDocumentHandle,
+    type DocumentJSON,
     type NativeEditorDocumentHandle,
 } from '../NativeEditorBridge';
-import { useNativeEditorDocument } from '../useNativeEditor';
+import { useNativeEditorDocument, type NativeEditorValueSource } from '../useNativeEditor';
 import { tiptapCompatibleSchema } from '../schemas';
 import { createFakeNativeEditorV2Runtime, fakeDocForText } from './helpers/nativeEditorV2Fake';
 
@@ -24,7 +25,11 @@ describe('useNativeEditorDocument', () => {
         const onLocalCommit = jest.fn();
         const { result, unmount } = renderHook(() => useNativeEditorDocument({ handle, onLocalCommit }));
 
-        for (const options of [ null, 'gfm', { flavor: 'html' }, { flavor: null }, { unexpected: true } ]) {
+        for (const options of [ null,
+            'gfm',
+            { flavor: 'html' },
+            { flavor: null },
+            { unexpected: true } ]) {
             // @ts-expect-error Check invalid JavaScript callers.
             expect(() => result.current.setContentMarkdown('invalid', options)).toThrow(NativeEditorEngineBoundaryError);
         }
@@ -33,6 +38,7 @@ describe('useNativeEditorDocument', () => {
         expect(onLocalCommit).not.toHaveBeenCalled();
         const markdown = '# Draft\n\n- [x] ~~old~~ 👋';
         act(() => result.current.setContentMarkdown(markdown, { flavor: 'gfm' }));
+
         expect(JSON.parse(mockNativeModule.editorV2ReplaceDocument.mock.calls[0][1])).toEqual({
             version: 1,
             requestId: '1',
@@ -40,6 +46,7 @@ describe('useNativeEditorDocument', () => {
             flavor: 'gfm',
             history: 'undoableBoundary',
         });
+
         expect(onLocalCommit).toHaveBeenCalledTimes(1);
         expect(result.current.canUndo()).toBe(true);
         unmount();
@@ -55,6 +62,174 @@ describe('useNativeEditorDocument', () => {
         }
 
         Object.assign(mockNativeModule, runtime.module);
+    });
+
+    it('reports history commits only for available undo and redo steps', () => {
+        const handle = createNativeEditorDocumentHandle({ initialization: { type: 'localEmpty' } });
+        const onLocalCommit = jest.fn();
+        const { result, unmount } = renderHook(() => useNativeEditorDocument({ handle, onLocalCommit }));
+        act(() => result.current.undo());
+        act(() => result.current.redo());
+        expect(onLocalCommit).not.toHaveBeenCalled();
+        act(() => result.current.setContentJson(fakeDocForText('edit')));
+        act(() => result.current.undo());
+        act(() => result.current.redo());
+        expect(onLocalCommit).toHaveBeenCalledTimes(3);
+        unmount();
+        handle.destroy();
+    });
+
+    it.each([ 2, 33 ])('ignores the first delayed controlled response after %i edits', changes => {
+        const initial = fakeDocForText('initial');
+        const handle = createNativeEditorDocumentHandle({ initialization: { type: 'localJson', json: initial } });
+        const echoes: DocumentJSON[] = [];
+        let valueJSON = initial;
+
+        const { result, rerender, unmount } = renderHook(() => useNativeEditorDocument({
+            handle,
+            valueJSON,
+            onContentChangeJSON: json => echoes.push(json),
+        }));
+
+        for (let index = 1; index <= changes; index++) {
+            act(() => result.current.setContentJson(fakeDocForText(`edit ${index}`)));
+        }
+
+        expect(echoes).toHaveLength(changes);
+
+        if (changes === 2) {
+            valueJSON = echoes[changes - 1];
+            rerender();
+        }
+
+        valueJSON = echoes[0];
+        rerender();
+        expect(result.current.getContentJson()).toEqual(fakeDocForText(`edit ${changes}`));
+        expect(mockNativeModule.editorV2ApplyLocalApi).not.toHaveBeenCalled();
+        unmount();
+        handle.destroy();
+    });
+
+    it('distinguishes a stale source revision from an intentional restore of the same HTML', () => {
+        const handle = createNativeEditorDocumentHandle({ initialization: { type: 'localEmpty' } });
+        const initial = handle.bridge.getDocumentHtml();
+        const restore = '<p>restore</p>';
+        let value = initial;
+        let valueSource: NativeEditorValueSource | undefined;
+
+        const { result, rerender, unmount } = renderHook(() => useNativeEditorDocument({
+            handle, value, valueSource, onContentChange: jest.fn(),
+        }));
+
+        const originalRevision = result.current.documentRevision!;
+        act(() => result.current.setContent('<p>keep</p>'));
+        value = restore;
+        valueSource = { editorId: handle.editorId, documentRevision: originalRevision };
+        rerender();
+        expect(result.current.getContent()).toBe('<p>keep</p>');
+        valueSource = 'authoritative';
+        rerender();
+        expect(result.current.getContent()).toBe(restore);
+        act(() => result.current.setContent('<p>typing after restore</p>'));
+        expect(result.current.getContent()).toBe('<p>typing after restore</p>');
+        unmount();
+        handle.destroy();
+    });
+
+    it('keeps ignoring an acknowledged late echo across a rejected source revision', () => {
+        const handle = createNativeEditorDocumentHandle({ initialization: { type: 'localEmpty' } });
+        let value = handle.bridge.getDocumentHtml();
+        let valueSource: NativeEditorValueSource | undefined;
+        const onContentChange = jest.fn();
+
+        const { result, rerender, unmount } = renderHook(() => useNativeEditorDocument({
+            handle, value, valueSource, onContentChange,
+        }));
+
+        act(() => result.current.setContent('<p>early</p>'));
+        const early = { editorId: handle.editorId, documentRevision: result.current.documentRevision! };
+        act(() => result.current.setContent('<p>latest</p>'));
+        value = onContentChange.mock.calls[1][0];
+        rerender();
+        value = onContentChange.mock.calls[0][0];
+        rerender();
+        valueSource = early;
+        rerender();
+        valueSource = undefined;
+        rerender();
+        expect(result.current.getContent()).toBe('<p>latest</p>');
+        expect(mockNativeModule.editorV2ApplyLocalApi).not.toHaveBeenCalled();
+        unmount();
+        handle.destroy();
+    });
+
+    it('restores unchanged HTML only on entry into authoritative mode, even after a stale tagged response', () => {
+        const handle = createNativeEditorDocumentHandle({ initialization: { type: 'localEmpty' } });
+        const value = handle.bridge.getDocumentHtml();
+        let valueSource: NativeEditorValueSource | undefined = 'authoritative';
+
+        const { result, rerender, unmount } = renderHook(() => useNativeEditorDocument({
+            handle, value, valueSource, onContentChange: jest.fn(),
+        }));
+
+        const source = { editorId: handle.editorId, documentRevision: result.current.documentRevision! };
+        act(() => result.current.setContent('<p>typing</p>'));
+        valueSource = source;
+        rerender();
+        expect(result.current.getContent()).toBe('<p>typing</p>');
+        valueSource = 'authoritative';
+        rerender();
+        expect(result.current.getContent()).toBe(value);
+        act(() => result.current.setContent('<p>after restore</p>'));
+        valueSource = undefined;
+        rerender();
+        expect(result.current.getContent()).toBe('<p>after restore</p>');
+        expect(mockNativeModule.editorV2ApplyLocalApi).toHaveBeenCalledTimes(1);
+        unmount();
+        handle.destroy();
+    });
+
+    it('preserves reentrant typing from the local commit callback of a controlled replacement', () => {
+        const handle = createNativeEditorDocumentHandle({ initialization: { type: 'localEmpty' } });
+        let value = handle.bridge.getDocumentHtml();
+        const onContentChange = jest.fn();
+        const onLocalCommit = jest.fn();
+
+        const { result, rerender, unmount } = renderHook(() => useNativeEditorDocument({
+            handle, value, onLocalCommit, onContentChange,
+        }));
+
+        const next = '<p>typing</p>';
+        onLocalCommit.mockImplementationOnce(() => result.current.setContent(next));
+        value = '<p>controlled</p>';
+        rerender();
+        expect(result.current.getContent()).toBe(next);
+        expect(onContentChange.mock.calls).toEqual([ [ next ] ]);
+        expect(onLocalCommit).toHaveBeenCalledTimes(2);
+        expect(mockNativeModule.editorV2ApplyLocalApi).toHaveBeenCalledTimes(1);
+        unmount();
+        handle.destroy();
+    });
+
+    it('retires a headless mutation across a round trip to another document and on unmount', () => {
+        const a = createNativeEditorDocumentHandle({ initialization: { type: 'localEmpty' } });
+        const b = createNativeEditorDocumentHandle({ initialization: { type: 'localEmpty' } });
+        let handle = a;
+        const onLocalCommit = jest.fn();
+        const { result, rerender, unmount } = renderHook(() => useNativeEditorDocument({ handle, onLocalCommit }));
+        const initial = result.current.setContent;
+        handle = b;
+        rerender();
+        handle = a;
+        rerender();
+        act(() => initial('<p>retired</p>'));
+        const latest = result.current.setContent;
+        unmount();
+        act(() => latest('<p>detached</p>'));
+        expect(mockNativeModule.editorV2ReplaceDocument).not.toHaveBeenCalled();
+        expect(onLocalCommit).not.toHaveBeenCalled();
+        a.destroy();
+        b.destroy();
     });
 
     it('keeps document revisions and history current without exporting unobserved content', () => {

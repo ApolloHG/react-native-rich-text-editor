@@ -2,22 +2,22 @@ const mockNativeModule: Record<string, jest.Mock> = {};
 
 jest.mock('expo-modules-core', () => ({
     requireNativeModule: () => mockNativeModule,
-    requireNativeViewManager: () => 'NativeEditorView'
+    requireNativeViewManager: () => 'NativeEditorView',
 }));
 
 import React from 'react';
 import { act, render } from '@testing-library/react-native';
 import {
     _resetNativeModuleCache,
-    createNativeEditorDocumentHandle
+    createNativeEditorDocumentHandle,
 } from '../NativeEditorBridge';
 import {
     useNativeEditorDocument,
-    type UseNativeEditorDocumentOptions
+    type UseNativeEditorDocumentOptions,
 } from '../useNativeEditor';
 import {
     createFakeNativeEditorV2Runtime,
-    fakeDocForText
+    fakeDocForText,
 } from './helpers/nativeEditorV2Fake';
 
 let runtime: ReturnType<typeof createFakeNativeEditorV2Runtime>;
@@ -25,6 +25,7 @@ let document: ReturnType<typeof useNativeEditorDocument>;
 
 function Observer(props: UseNativeEditorDocumentOptions) {
     document = useNativeEditorDocument(props);
+
     return null;
 }
 
@@ -36,40 +37,50 @@ beforeEach(() => {
 
 function localHandle() {
     return createNativeEditorDocumentHandle({
-        initialization: { type: 'localJson', json: fakeDocForText('initial') }
+        initialization: { type: 'localJson', json: fakeDocForText('initial') },
     });
 }
 
 it('notifies once per observed revision without exporting content, including history', () => {
     const handle = localHandle();
     const onDocumentChange = jest.fn();
+
     const observer = render(
         <Observer handle={handle} onDocumentChange={onDocumentChange} />
     );
+
     expect(onDocumentChange).not.toHaveBeenCalled();
     act(() => document.setContentJson(fakeDocForText('changed')));
+
     expect(onDocumentChange).toHaveBeenLastCalledWith({
+        editorId: handle.editorId,
         documentRevision: document.documentRevision,
-        origin: document.documentOrigin
+        origin: document.documentOrigin,
     });
+
     act(() => {
         document.refresh();
         document.refresh();
     });
+
     expect(onDocumentChange).toHaveBeenCalledTimes(1);
     act(() => document.undo());
     expect(onDocumentChange).toHaveBeenCalledTimes(2);
+
     expect(onDocumentChange).toHaveBeenLastCalledWith({
+        editorId: handle.editorId,
         documentRevision: document.documentRevision,
-        origin: 'history'
+        origin: 'history',
     });
+
     for (const method of [
         'editorV2GetContentSnapshot',
         'editorV2GetDocumentHtml',
-        'editorV2GetDocumentJson'
+        'editorV2GetDocumentJson',
     ]) {
         expect(mockNativeModule[method]).not.toHaveBeenCalled();
     }
+
     observer.unmount();
     handle.destroy();
 });
@@ -78,12 +89,15 @@ it('reports remote revisions through revisionSignal and resets the baseline on h
     const handle = localHandle();
     const replacement = localHandle();
     const onDocumentChange = jest.fn();
+
     const observer = render(
         <Observer handle={handle} onDocumentChange={onDocumentChange} />
     );
+
     const session = runtime.session(handle.editorId);
     session.documentRevision += 1;
     session.documentOrigin = 'remoteCollaboration';
+
     observer.rerender(
         <Observer
             handle={handle}
@@ -91,13 +105,17 @@ it('reports remote revisions through revisionSignal and resets the baseline on h
             onDocumentChange={onDocumentChange}
         />
     );
+
     expect(onDocumentChange).toHaveBeenLastCalledWith({
+        editorId: handle.editorId,
         documentRevision: String(session.documentRevision),
-        origin: 'remoteCollaboration'
+        origin: 'remoteCollaboration',
     });
+
     observer.rerender(
         <Observer handle={replacement} onDocumentChange={onDocumentChange} />
     );
+
     expect(onDocumentChange).toHaveBeenCalledTimes(1);
     act(() => document.setContentJson(fakeDocForText('replacement')));
     expect(onDocumentChange).toHaveBeenCalledTimes(2);
@@ -110,6 +128,7 @@ it('reports controlled replacements while leaving eager controlled callbacks sup
     const handle = localHandle();
     const onDocumentChange = jest.fn();
     const onContentChangeJSON = jest.fn();
+
     const observer = render(
         <Observer
             handle={handle}
@@ -117,6 +136,7 @@ it('reports controlled replacements while leaving eager controlled callbacks sup
             onContentChangeJSON={onContentChangeJSON}
         />
     );
+
     observer.rerender(
         <Observer
             handle={handle}
@@ -125,6 +145,7 @@ it('reports controlled replacements while leaving eager controlled callbacks sup
             onContentChangeJSON={onContentChangeJSON}
         />
     );
+
     expect(onDocumentChange).toHaveBeenCalledTimes(1);
     expect(onContentChangeJSON).not.toHaveBeenCalled();
     observer.unmount();
@@ -134,11 +155,13 @@ it('reports controlled replacements while leaving eager controlled callbacks sup
 it('does not publish stale eager content when the lightweight callback mutates the document', () => {
     const handle = localHandle();
     const onContentChangeJSON = jest.fn();
+
     const onDocumentChange = jest.fn(() => {
         if (onDocumentChange.mock.calls.length === 1) {
             document.setContentJson(fakeDocForText('newest'));
         }
     });
+
     const observer = render(
         <Observer
             handle={handle}
@@ -146,11 +169,14 @@ it('does not publish stale eager content when the lightweight callback mutates t
             onContentChangeJSON={onContentChangeJSON}
         />
     );
+
     act(() => document.setContentJson(fakeDocForText('intermediate')));
     expect(onDocumentChange).toHaveBeenCalledTimes(2);
+
     expect(onContentChangeJSON.mock.calls).toEqual([
-        [fakeDocForText('newest')]
+        [ fakeDocForText('newest') ],
     ]);
+
     observer.unmount();
     handle.destroy();
 });
@@ -158,6 +184,7 @@ it('does not publish stale eager content when the lightweight callback mutates t
 it('stops delivery if the lightweight callback destroys the handle', () => {
     const handle = localHandle();
     const onContentChangeJSON = jest.fn();
+
     const observer = render(
         <Observer
             handle={handle}
@@ -165,6 +192,7 @@ it('stops delivery if the lightweight callback destroys the handle', () => {
             onContentChangeJSON={onContentChangeJSON}
         />
     );
+
     act(() => document.setContentJson(fakeDocForText('changed')));
     expect(handle.isDestroyed).toBe(true);
     expect(onContentChangeJSON).not.toHaveBeenCalled();
@@ -200,10 +228,13 @@ it('coalesces unobserved revisions even when the final content equals the baseli
     handle.bridge.replaceDocument({ setJson: fakeDocForText('intermediate'), history: 'undoableBoundary' });
     handle.bridge.replaceDocument({ setJson: fakeDocForText('initial'), history: 'undoableBoundary' });
     act(() => document.refresh());
-    expect(onDocumentChange.mock.calls).toEqual([[{
+
+    expect(onDocumentChange.mock.calls).toEqual([ [ {
+        editorId: handle.editorId,
         documentRevision: handle.bridge.getState().documentRevision,
         origin: handle.bridge.getState().documentOrigin,
-    }]]);
+    } ] ]);
+
     expect(mockNativeModule.editorV2GetContentSnapshot).not.toHaveBeenCalled();
     expect(mockNativeModule.editorV2GetDocumentJson).not.toHaveBeenCalled();
     observer.unmount();

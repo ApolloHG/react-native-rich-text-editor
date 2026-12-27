@@ -23,19 +23,23 @@ describe('useRichTextEditor', () => {
         }
 
         const { rerender, unmount } = render(<Draft markdown={'First note'} />);
+
         expect(JSON.parse(mockNativeModule.editorV2Create.mock.calls[0][0]).initialization).toEqual({
             type: 'localMarkdown',
             markdown: 'First note',
             flavor: 'gfm',
         });
+
         expect(ref.current!.canUndo()).toBe(false);
         expect(onChange).not.toHaveBeenCalled();
         act(() => ref.current!.setContentMarkdown('New draft'));
+
         expect(JSON.parse(mockNativeModule.editorV2ReplaceDocument.mock.calls[0][1])).toMatchObject({
             setMarkdown: 'New draft',
             flavor: 'commonmark',
             history: 'undoableBoundary',
         });
+
         expect(onChange.mock.calls).toEqual([ [ '<p>New draft</p>' ] ]);
         rerender(<Draft markdown={'Unrelated seed'} />);
         expect(mockNativeModule.editorV2Create).toHaveBeenCalledTimes(1);

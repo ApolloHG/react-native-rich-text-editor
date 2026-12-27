@@ -18,21 +18,26 @@ const currentlyFocusedInput = (): HostInstance | null => TextInput.State.current
 
 function nearestHostParent(instance: ReactTestInstance): ReactTestInstance | null {
     let parent = instance.parent;
+
     while (parent != null && typeof parent.type !== 'string') {
         parent = parent.parent;
     }
+
     return parent;
 }
 
 function renderFocusedEditor() {
     const handle = createV2LocalHandle(V2_INITIAL_DOC);
     const rendered = render(<NativeRichTextEditor documentHandle={handle} />);
+
     const emitFocus = (isFocused: boolean) =>
         act(() => rendered.getByTestId('native-editor-view').props.onFocusChange({
             nativeEvent: { editorId: handle.editorId, isFocused },
         }));
+
     emitFocus(true);
     const focusHost = rendered.UNSAFE_getByType(NativeEditorFocusHost).instance as HostInstance;
+
     return { handle, rendered, emitFocus, focusHost };
 }
 
@@ -70,6 +75,14 @@ describe('NativeRichTextEditor React Native keyboard focus tracking', () => {
         Keyboard.dismiss();
 
         expect(mockedDispatchCommand.mock.calls).toEqual([ [ focusHost, 'blur', [] ] ]);
+        expect(currentlyFocusedInput()).toBeNull();
+        handle.destroy();
+    });
+
+    it('releases the host when the native editor loses focus without another input', () => {
+        const { handle, emitFocus, focusHost } = renderFocusedEditor();
+        expect(currentlyFocusedInput()).toBe(focusHost);
+        emitFocus(false);
         expect(currentlyFocusedInput()).toBeNull();
         handle.destroy();
     });

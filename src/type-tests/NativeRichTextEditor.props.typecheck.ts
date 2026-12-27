@@ -1,3 +1,5 @@
+import type { ComponentProps } from 'react';
+import type { NativeEditorView } from '../RichTextEditorNativeView';
 import type { NativeEditorDocumentHandle } from '../NativeEditorBridge';
 import type {
     ExternalTextCompositionEndEvent,
@@ -142,4 +144,15 @@ const clipboardModes: readonly NativeRichTextEditorProps[] = [
     // @ts-expect-error pasteMode is a closed public contract
     { documentHandle, pasteMode: 'html' },
 ];
+
 void clipboardModes;
+
+type ViewProps = ComponentProps<typeof NativeEditorView>;
+declare const viewProps: ViewProps;
+declare const update: Parameters<ViewProps['onEditorUpdate']>[0];
+
+viewProps.onEditorUpdate(update);
+// @ts-expect-error a numeric revision loses precision at the native boundary
+viewProps.onEditorUpdate({ ...update, nativeEvent: { ...update.nativeEvent, documentRevision: 1 } });
+// @ts-expect-error an update cannot stand in for the selection payload
+viewProps.onSelectionChange(update);

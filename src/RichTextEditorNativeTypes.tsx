@@ -1,10 +1,8 @@
 import {
-    type ExternalTextCompositionManager,
     type NativeExternalTextCompositionHandle,
 } from './ExternalTextComposition';
 import { type ReactNode } from 'react';
 import { type NativeSyntheticEvent, type StyleProp, type ViewStyle } from 'react-native';
-import { type DocumentJSON, type NativeEditorDocumentHandle } from './NativeEditorBridge';
 import {
     type RichTextEditorPasteMode,
     type RichTextEditorAutoCapitalize,
@@ -163,20 +161,6 @@ export interface NativeInlineNodePressEvent {
     text: string;
     documentRevision: string;
     editorId: string;
-}
-
-export interface NativeEditorErrorBinding {
-    readonly handle: NativeEditorDocumentHandle;
-    readonly editorId: string;
-    readonly generation: number;
-    readonly mounted: boolean;
-}
-
-export interface ControlledValueDelivery {
-    manager: ExternalTextCompositionManager;
-    key: string | null;
-    value: string | undefined;
-    valueJSON: DocumentJSON | undefined;
 }
 
 export interface ExternalCompositionDisposalToken {

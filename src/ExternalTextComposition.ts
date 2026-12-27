@@ -1,3 +1,4 @@
+import { isPlainRecord } from './JsonObject';
 import {
     NativeEditorLifecycleError,
     NativeEditorNonRetryableError,
@@ -117,10 +118,6 @@ function endedLifecycleError(): NativeEditorLifecycleError {
     );
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return value != null && typeof value === 'object' && !Array.isArray(value);
-}
-
 function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
     const actual = Object.keys(value);
 
@@ -139,7 +136,7 @@ const ERROR_KEYS = [
 ] as const;
 
 function parseError(value: unknown): NativeEditorError | null {
-    if (!isRecord(value) || !hasExactKeys(value, ERROR_KEYS)) {
+    if (!isPlainRecord(value) || !hasExactKeys(value, ERROR_KEYS)) {
         return null;
     }
 
@@ -155,7 +152,7 @@ function parseNativeCompositionResult(resultJson: string): NativeCompositionResu
         throw invalidResultError();
     }
 
-    if (!isRecord(value) || value.version !== 1 || typeof value.type !== 'string') {
+    if (!isPlainRecord(value) || value.version !== 1 || typeof value.type !== 'string') {
         throw invalidResultError();
     }
 
@@ -654,7 +651,7 @@ export class ExternalTextCompositionManager {
 
     private disposed = false;
 
-    private beginTail: Promise<void> = Promise.resolve();
+    private beginTail: Promise<void> | null = null;
 
     private readonly sessionHost: ManagedExternalTextCompositionHost = {
         owns: session => !this.disposed && this.active === session,
@@ -686,12 +683,16 @@ export class ExternalTextCompositionManager {
     }
 
     begin(options: ExternalTextCompositionOptions = {}): Promise<ExternalTextCompositionSession> {
-        const pending = this.beginTail.then(() => this.beginSerialized(options));
+        const pending = (this.beginTail ?? Promise.resolve()).then(() => this.beginSerialized(options));
 
-        this.beginTail = pending.then(
-            () => undefined,
-            () => undefined
-        );
+        const clearTail = () => {
+            if (this.beginTail === tail) {
+                this.beginTail = null;
+            }
+        };
+
+        const tail = pending.then(clearTail, clearTail);
+        this.beginTail = tail;
 
         return pending;
     }
@@ -719,8 +720,12 @@ export class ExternalTextCompositionManager {
         }
     }
 
-    cancelForDocumentChange(): Promise<void> {
-        return this.active?.cancelForDocumentChange() ?? Promise.resolve();
+    get pendingBegins(): Promise<void> | null {
+        return this.beginTail;
+    }
+
+    cancelForDocumentChange(): Promise<void> | undefined {
+        return this.active?.cancelForDocumentChange();
     }
 
     dispose(): void {

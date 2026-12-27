@@ -91,9 +91,13 @@ export function normalizeNativeEditorV2Unit(value: unknown): true | null {
 export function normalizeNativeEditorResolvedSelectionFrame(
     value: unknown,
 ): NativeEditorResolvedSelectionFrame | null {
-    if (!isPlainRecord(value)) return null;
+    if (!isPlainRecord(value)) {
+        return null;
+    }
+
     const editorId = normalizeNativeEditorV2DecimalId(value.editorId);
     const documentRevision = normalizeNativeEditorV2DecimalId(value.documentRevision);
+
     return editorId == null || documentRevision == null
         ? null
         : { editorId, documentRevision };
@@ -172,7 +176,7 @@ export const V2_TRANSPORT_STATES = [
 /** Raw transport lifecycle. `YjsTransportStatus` is the friendlier projection of it. */
 export type NativeEditorTransportState = (typeof V2_TRANSPORT_STATES)[number];
 
-export const V2_RENDER_STATES = ['Loading', 'Ready'] as const;
+export const V2_RENDER_STATES = [ 'Loading', 'Ready' ] as const;
 
 /** Whether the engine has a render snapshot to draw. */
 export type NativeEditorRenderState = (typeof V2_RENDER_STATES)[number];
@@ -224,16 +228,20 @@ export function normalizeNativeEditorV2StateValue(
     }
 
     const documentState = whitelisted(parsed.documentState, V2_DOCUMENT_STATES);
+
     const transportState = whitelisted(
         parsed.transportState,
         V2_TRANSPORT_STATES,
     );
+
     const renderState = whitelisted(parsed.renderState, V2_RENDER_STATES);
     const documentRevision = normalizeRevisionField(parsed, 'documentRevision');
+
     const documentOrigin = whitelisted(
         parsed.documentOrigin,
         V2_DOCUMENT_ORIGINS,
     );
+
     const stateRevision = normalizeRevisionField(parsed, 'stateRevision');
     const canUndo = optionalBoolean(parsed.canUndo);
     const canRedo = optionalBoolean(parsed.canRedo);
@@ -290,6 +298,7 @@ export function normalizeNativeEditorV2MutationOutcomeValue(
 
     if (parsed.type === 'replacement') {
         const changed = optionalBoolean(parsed.changed);
+
         const documentRevision = normalizeRevisionField(
             parsed,
             'documentRevision',
@@ -304,10 +313,12 @@ export function normalizeNativeEditorV2MutationOutcomeValue(
 
     if (parsed.type === 'transaction') {
         const changed = optionalBoolean(parsed.changed);
+
         const documentRevision = normalizeRevisionField(
             parsed,
             'documentRevision',
         );
+
         const stateRevision = normalizeRevisionField(parsed, 'stateRevision');
         const canUndo = optionalBoolean(parsed.canUndo);
         const canRedo = optionalBoolean(parsed.canRedo);
@@ -419,7 +430,7 @@ export function hasExactOwnKeys(
     expected: readonly string[],
 ): boolean {
     const actual = Object.keys(record).sort();
-    const sortedExpected = [...expected].sort();
+    const sortedExpected = [ ...expected ].sort();
 
     return (
         actual.length === sortedExpected.length &&
@@ -433,7 +444,7 @@ export function hasOnlyOwnKeys(
 ): boolean {
     const allowedKeys = new Set(allowed);
 
-    return Object.keys(record).every((key) => allowedKeys.has(key));
+    return Object.keys(record).every(key => allowedKeys.has(key));
 }
 
 export function booleanRecord(
@@ -441,14 +452,14 @@ export function booleanRecord(
 ): value is Record<string, boolean> {
     return (
         isPlainRecord(value) &&
-        Object.values(value).every((entry) => typeof entry === 'boolean')
+        Object.values(value).every(entry => typeof entry === 'boolean')
     );
 }
 
 export function stringArray(value: unknown): value is string[] {
     return (
         Array.isArray(value) &&
-        value.every((entry) => typeof entry === 'string')
+        value.every(entry => typeof entry === 'string')
     );
 }
 
@@ -540,6 +551,7 @@ export function normalizeNativeEditorV2PeersValue(
             const anchorCell = nativeEditorV2U32(
                 rawPeer.cellRectangle.anchorCell,
             );
+
             const headCell = nativeEditorV2U32(rawPeer.cellRectangle.headCell);
 
             if (anchorCell == null || headCell == null) {
@@ -551,7 +563,10 @@ export function normalizeNativeEditorV2PeersValue(
 
         const resolvedAt = rawPeer.resolvedAt === undefined
             ? undefined : normalizeNativeEditorResolvedSelectionFrame(rawPeer.resolvedAt);
-        if (resolvedAt === null) return null;
+
+        if (resolvedAt === null) {
+            return null;
+        }
 
         peers.push({
             ...(resolvedAt === undefined ? {} : { resolvedAt }),

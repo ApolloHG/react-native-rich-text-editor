@@ -16,6 +16,7 @@ const INLINE_NODE_START_EDGE_TEXT = '\uFFFC\u2068\u2060';
 const INLINE_NODE_END_EDGE_TEXT = '\u2060\u2069\uFFFC';
 const INLINE_NODE_START_INDEX = 2;
 const INLINE_NODE_END_INDEX = 4;
+
 const INLINE_NODE_START = {
     type: 'inlineNodeStart',
     nodeType: 'tag',
@@ -23,7 +24,9 @@ const INLINE_NODE_START = {
     attrs: { id: 7 },
     text: INLINE_NODE_START_EDGE_TEXT,
 };
+
 const INLINE_NODE_END = { type: 'inlineNodeEnd', text: INLINE_NODE_END_EDGE_TEXT };
+
 const INLINE_NODE_BLOCK = [
     { type: 'blockStart', nodeType: 'paragraph', depth: 0 },
     { type: 'textRun', text: 'ab', marks: [] },
@@ -54,14 +57,18 @@ describe('NativeEditorBridge v2', () => {
         it('accepts table references without a pool from native frames', () => {
             const handle = createHandle();
             const reference = { type: 'table', tableId: 'y17-42' };
+
             const full = {
                 ...MOCK_ATOMIC_RENDER_SNAPSHOT,
-                renderBlocks: [[reference]],
+                renderBlocks: [ [ reference ] ],
             };
+
             mockNativeModule.editorV2RenderUpdate.mockReturnValueOnce(
                 okRecord(JSON.stringify(full)),
             );
+
             expect(handle.bridge.renderUpdate()).toEqual(full);
+
             const patch = {
                 ...MOCK_ATOMIC_RENDER_SNAPSHOT,
                 renderBlocks: null,
@@ -69,24 +76,28 @@ describe('NativeEditorBridge v2', () => {
                     baseDocumentVersion: '1',
                     startIndex: 0,
                     deleteCount: 1,
-                    renderBlocks: [[reference]],
+                    renderBlocks: [ [ reference ] ],
                 },
             };
+
             mockNativeModule.editorV2RenderUpdate.mockReturnValueOnce(
                 okRecord(JSON.stringify(patch)),
             );
+
             expect(handle.bridge.renderUpdate()).toEqual(patch);
         });
 
         it('a JS render snapshot carries no table payload', () => {
             const handle = createHandle();
             const snapshot = handle.bridge.renderUpdate();
+
             for (const key of [
                 'tableAttributes',
                 'tableRecords',
                 'tableInputMappings',
             ]) {
                 expect(snapshot).not.toHaveProperty(key);
+
                 mockNativeModule.editorV2RenderUpdate.mockReturnValueOnce(
                     okRecord(
                         JSON.stringify({
@@ -95,6 +106,7 @@ describe('NativeEditorBridge v2', () => {
                         }),
                     ),
                 );
+
                 expect(() => handle.bridge.renderUpdate()).toThrow();
             }
         });
@@ -104,7 +116,9 @@ describe('NativeEditorBridge v2', () => {
                 import type { RenderElement } from '../NativeEditorTypes';
                 const table: RenderElement = { type: 'table' };
             `);
+
             expect(diagnostics).toContain('tableId');
+
             expect(
                 compileTypeScriptContractFixture(`
                 import type { RenderElement } from '../NativeEditorTypes';
@@ -128,6 +142,7 @@ describe('NativeEditorBridge v2', () => {
 
         it('rejects a render state whose void blocks carry other render elements or render payload keys', () => {
             const handle = createHandle();
+
             const invalidStates = [
                 { ...MOCK_ATOMIC_RENDER_STATE, voidBlocks: MOCK_ATOMIC_RENDER_SNAPSHOT.renderBlocks },
                 { ...MOCK_ATOMIC_RENDER_STATE, renderBlocks: MOCK_ATOMIC_RENDER_SNAPSHOT.renderBlocks },
@@ -163,10 +178,12 @@ describe('NativeEditorBridge v2', () => {
             const updateError = catchThrown(() => handle.bridge.renderUpdate(halfMirror)) as Error;
 
             expect(stateError).toBeInstanceOf(Error);
+
             expect({ name: stateError.name, message: stateError.message }).toEqual({
                 name: updateError.name,
                 message: updateError.message,
             });
+
             expect(mockNativeModule.editorV2RenderState).toHaveBeenCalledTimes(1);
         });
 
@@ -546,7 +563,7 @@ describe('NativeEditorBridge v2', () => {
 
         it('accepts inline node start and end elements', () => {
             const handle = createHandle();
-            const renderBlocks = [[...INLINE_NODE_BLOCK]];
+            const renderBlocks = [ [ ...INLINE_NODE_BLOCK ] ];
 
             mockNativeModule.editorV2RenderUpdate.mockReturnValueOnce(
                 okRecord(
@@ -564,7 +581,7 @@ describe('NativeEditorBridge v2', () => {
         const { text: _endText, ...INLINE_NODE_END_WITHOUT_TEXT } = INLINE_NODE_END;
 
         it.each([
-            ['start without text', INLINE_NODE_START_INDEX, INLINE_NODE_START_WITHOUT_TEXT],
+            [ 'start without text', INLINE_NODE_START_INDEX, INLINE_NODE_START_WITHOUT_TEXT ],
             [
                 'start with negative docPos',
                 INLINE_NODE_START_INDEX,
@@ -585,16 +602,17 @@ describe('NativeEditorBridge v2', () => {
                 INLINE_NODE_END_INDEX,
                 { ...INLINE_NODE_END, nodeType: 'tag' },
             ],
-            ['end without text', INLINE_NODE_END_INDEX, INLINE_NODE_END_WITHOUT_TEXT],
+            [ 'end without text', INLINE_NODE_END_INDEX, INLINE_NODE_END_WITHOUT_TEXT ],
         ])('rejects malformed inline node elements: %s', (_description, index, element) => {
             const handle = createHandle();
-            const block: unknown[] = [...INLINE_NODE_BLOCK];
+            const block: unknown[] = [ ...INLINE_NODE_BLOCK ];
             block[index] = element;
+
             mockNativeModule.editorV2RenderUpdate.mockReturnValueOnce(
                 okRecord(
                     JSON.stringify({
                         ...MOCK_ATOMIC_RENDER_SNAPSHOT,
-                        renderBlocks: [block],
+                        renderBlocks: [ block ],
                     })
                 )
             );
@@ -608,19 +626,19 @@ describe('NativeEditorBridge v2', () => {
         it('accepts an inline node start without attrs', () => {
             const handle = createHandle();
             const { attrs: _attrs, ...startWithoutAttrs } = INLINE_NODE_START;
-            const block: unknown[] = [...INLINE_NODE_BLOCK];
+            const block: unknown[] = [ ...INLINE_NODE_BLOCK ];
             block[INLINE_NODE_START_INDEX] = startWithoutAttrs;
 
             mockNativeModule.editorV2RenderUpdate.mockReturnValueOnce(
                 okRecord(
                     JSON.stringify({
                         ...MOCK_ATOMIC_RENDER_SNAPSHOT,
-                        renderBlocks: [block],
+                        renderBlocks: [ block ],
                     })
                 )
             );
 
-            expect(handle.bridge.renderUpdate().renderBlocks).toEqual([block]);
+            expect(handle.bridge.renderUpdate().renderBlocks).toEqual([ block ]);
         });
 
         const PARAGRAPH_START = INLINE_NODE_BLOCK[0];
@@ -628,16 +646,18 @@ describe('NativeEditorBridge v2', () => {
         const NODE_TEXT_RUN = { type: 'textRun', text: 'xy', marks: [] };
         const HARD_BREAK = { type: 'voidInline', nodeType: 'hardBreak', docPos: 4 };
         const MENTION_VOID = { type: 'voidInline', nodeType: 'mention', docPos: 4 };
+
         const MENTION_ATOM = {
             type: 'opaqueInlineAtom',
             nodeType: 'mention',
             label: '@sam',
             docPos: 4,
         };
+
         const INVALID_PAIRING_BLOCKS: [string, unknown[][]][] = [
             [
                 'end with no open node',
-                [[PARAGRAPH_START, NODE_TEXT_RUN, INLINE_NODE_END, PARAGRAPH_END]],
+                [ [ PARAGRAPH_START, NODE_TEXT_RUN, INLINE_NODE_END, PARAGRAPH_END ] ],
             ],
             [
                 'start while a node is open',
@@ -655,7 +675,7 @@ describe('NativeEditorBridge v2', () => {
             ],
             [
                 'blockEnd while a node is open',
-                [[PARAGRAPH_START, INLINE_NODE_START, NODE_TEXT_RUN, PARAGRAPH_END]],
+                [ [ PARAGRAPH_START, INLINE_NODE_START, NODE_TEXT_RUN, PARAGRAPH_END ] ],
             ],
             [
                 'blockStart while a node is open',
@@ -672,8 +692,8 @@ describe('NativeEditorBridge v2', () => {
             [
                 'node left open at the end of a block and closed in the next',
                 [
-                    [PARAGRAPH_START, INLINE_NODE_START, NODE_TEXT_RUN],
-                    [INLINE_NODE_END, PARAGRAPH_END],
+                    [ PARAGRAPH_START, INLINE_NODE_START, NODE_TEXT_RUN ],
+                    [ INLINE_NODE_END, PARAGRAPH_END ],
                 ],
             ],
             [
@@ -706,6 +726,7 @@ describe('NativeEditorBridge v2', () => {
             'rejects unpaired inline node elements in render blocks: %s',
             (_description, renderBlocks) => {
                 const handle = createHandle();
+
                 mockNativeModule.editorV2RenderUpdate.mockReturnValueOnce(
                     okRecord(
                         JSON.stringify({
@@ -726,6 +747,7 @@ describe('NativeEditorBridge v2', () => {
             'rejects unpaired inline node elements in a render patch: %s',
             (_description, renderBlocks) => {
                 const handle = createHandle();
+
                 mockNativeModule.editorV2RenderUpdate.mockReturnValueOnce(
                     okRecord(
                         JSON.stringify({
@@ -750,6 +772,7 @@ describe('NativeEditorBridge v2', () => {
 
         it('accepts text runs and hard breaks inside a node', () => {
             const handle = createHandle();
+
             const renderBlocks = [
                 [
                     PARAGRAPH_START,
@@ -761,6 +784,7 @@ describe('NativeEditorBridge v2', () => {
                     PARAGRAPH_END,
                 ],
             ];
+
             mockNativeModule.editorV2RenderUpdate.mockReturnValueOnce(
                 okRecord(
                     JSON.stringify({

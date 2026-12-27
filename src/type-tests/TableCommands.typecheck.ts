@@ -34,6 +34,7 @@ const commands: TableCommand[] = [
     { type: 'goToTableCell', direction: 1, appendRow: true },
     { type: 'goToTableCell', direction: -1, appendRow: false },
 ];
+
 void commands;
 
 // @ts-expect-error the engine's internal resize discriminant is not public

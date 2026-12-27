@@ -1,5 +1,5 @@
 import { type ComponentRef, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { type View, useWindowDimensions } from 'react-native';
 import { DEFAULT_EDITOR_TOOLBAR_ITEMS } from './EditorToolbarItems';
 import { type EditorToolbarProps, type ToolbarMenuState } from './EditorToolbarTypes';
 import { activeTextColor } from './TextColor';
@@ -84,8 +84,6 @@ export function useEditorToolbarState({
     const framePublisherMountedRef = useRef(false);
 
     const mentionState = useEditorToolbarMentionState();
-
-    const toolbarInteractionActiveRef = useRef(false);
 
     const framePublishAnimationFramesRef = useRef<number[]>([]);
 
@@ -177,7 +175,6 @@ export function useEditorToolbarState({
         framePublishTimeoutsRef,
         windowHeight,
         windowWidth,
-        toolbarInteractionActiveRef,
         setExpandedGroupKey,
         setMenuState,
         shouldRenderMentionSuggestions,

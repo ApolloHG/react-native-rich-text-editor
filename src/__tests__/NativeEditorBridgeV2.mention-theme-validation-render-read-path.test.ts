@@ -8,12 +8,17 @@ describe('NativeEditorBridge v2', () => {
             expect(validEditorMentionTheme({
                 node: { padding: 8, paddingHorizontal: 4, paddingVertical: 2, paddingLeft: 0 },
             })).toBe(true);
+
             expect(validEditorMentionTheme({
                 node: { style: { paddingTop: 2, paddingRight: 4, paddingBottom: 2, paddingLeft: 0 } },
             })).toBe(true);
         });
 
-        it.each([ -1, Infinity, -Infinity, NaN, true ])('rejects invalid node padding %s', value => {
+        it.each([ -1,
+            Infinity,
+            -Infinity,
+            NaN,
+            true ])('rejects invalid node padding %s', value => {
             expect(validEditorMentionTheme({ node: { padding: value } })).toBe(false);
             expect(validEditorMentionTheme({ node: { style: { paddingLeft: value } } })).toBe(false);
         });

@@ -34,6 +34,7 @@ const incompleteNames: TableNodeNames = { table: 'table', row: 'table_row' };
 void incompleteNames;
 
 const presetOptions: TablesSchemaOptions = { preset: 'tiptap' };
+
 const namedOptions: TablesSchemaOptions = {
     names: { table: 'grid', row: 'gridRow', cell: 'gridCell', headerCell: 'gridHeader' },
 };
@@ -51,12 +52,14 @@ withTablesSchema(prosemirrorSchema, { preset: 'quip' });
 const tableNode: NodeSpec | undefined = defaulted.nodes.find(
     node => node.tableRole === 'table'
 );
+
 const declaredRole: TableRole | undefined = tableNode?.tableRole;
 void declaredRole;
 
 const limits: EditorResourceLimits = {
     maxTableGridSlots: DEFAULT_MAX_TABLE_GRID_SLOTS,
 };
+
 const ceiling: number = HARD_MAX_TABLE_GRID_SLOTS;
 void limits;
 void ceiling;

@@ -97,6 +97,7 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
             type: 'doc',
             content: [ { type: 'paragraph', content: [ { type: 'text', text: 'notice body' } ] } ],
         });
+
         const ref = createRef<NativeRichTextEditorRef>();
         const renderUpdate = jest.spyOn(handle.bridge, 'renderUpdate');
         const renderState = jest.spyOn(handle.bridge, 'renderState');
@@ -129,6 +130,7 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
             fetchedStates: true,
             renderUpdateCalls: 0,
         });
+
         handle.destroy();
     });
 
@@ -297,6 +299,7 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
 
     it('maps empty placeholders plus supported inline and block atoms through the fake snapshot', () => {
         const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+
         const handle = createV2LocalHandle({
             type: 'doc',
             content: [
@@ -318,10 +321,11 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
 
         expect(warn.mock.calls).toEqual([
             [
-                "createNativeEditorDocumentHandle: the schema does not declare node types 'callout', 'hardBreak', 'mention', " +
+                'createNativeEditorDocumentHandle: the schema does not declare node types \'callout\', \'hardBreak\', \'mention\', ' +
                     'so they render as placeholder chips.',
             ],
         ]);
+
         warn.mockRestore();
         expect(handle.bridge.renderUpdate().scalarLength).toBe(11);
 
@@ -446,6 +450,7 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
 
     it('stretches the inline toolbar even when the editor container centres its children', () => {
         const handle = createV2LocalHandle(V2_INITIAL_DOC);
+
         const { getByTestId } = render(
             <NativeRichTextEditor
                 documentHandle={handle}
@@ -453,6 +458,7 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
                 containerStyle={{ alignItems: 'center' }}
             />
         );
+
         const wrapper = StyleSheet.flatten(getByTestId('native-editor-js-toolbar').props.style);
         const toolbar = StyleSheet.flatten(getByTestId('editor-toolbar-root').props.style);
 
@@ -460,10 +466,12 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
         expect(wrapper.flexDirection ?? 'column').toBe('column');
         expect(wrapper.alignItems ?? 'stretch').toBe('stretch');
         expect(toolbar.alignSelf ?? 'auto').toBe('auto');
+
         for (const style of [ wrapper, toolbar ]) {
             expect(style.width).toBeUndefined();
             expect(style.maxWidth).toBeUndefined();
         }
+
         handle.destroy();
     });
 

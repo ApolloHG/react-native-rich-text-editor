@@ -76,9 +76,11 @@ export function warnUndeclaredNodeTypes(
     });
 
     const typeList = undeclared.map(type => `'${type}'`).join(', ');
+
     const hint = matchingPreset
         ? ` These names match ${matchingPreset.name}; use it as the schema.`
         : '';
+
     const message =
         `${origin}: the schema does not declare node types ${typeList}, so they render as placeholder chips.${hint}`;
 

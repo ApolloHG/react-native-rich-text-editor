@@ -124,9 +124,11 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
         });
 
         const resolveSelectionAttrs = jest.fn(() => ({ kind: 'user' }));
+
         const resolveTheme = jest.fn(() => ({
             node: { textColor: '#445566', paddingHorizontal: 6, paddingVertical: 2, paddingLeft: 0 },
         }));
+
         const onSelect = jest.fn();
 
         const { getByTestId } = render(

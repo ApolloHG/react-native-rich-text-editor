@@ -1,3 +1,5 @@
+import { isRevisionMismatchError } from './NativeEditorBoundaryError';
+import { isPlainRecord as isRecord } from './JsonObject';
 import { normalizeEditorMentionTheme } from './EditorMentionThemeNormalization';
 import { useCallback, useEffect, useMemo } from 'react';
 import {
@@ -17,9 +19,7 @@ import { type useRichTextEditorCommands } from './useRichTextEditorCommands';
 import { type useRichTextEditorUpdates } from './useRichTextEditorUpdates';
 import { type useRichTextEditorEvents } from './useRichTextEditorEvents';
 import {
-    isRecord,
     isPositionInvalidError,
-    isRevisionMismatchError,
     mergeMentionSuggestionTheme,
 } from './RichTextEditorSerialization';
 import { type NativeAddonEvent } from './RichTextEditorNativeTypes';
@@ -30,7 +30,7 @@ export function useRichTextEditorMentions(
         | 'addonsRef'
         | 'bridge'
         | 'documentHandle'
-        | 'currentPushedUpdateEditorIdRef'
+        | 'isCurrentStateBinding'
         | 'documentDescriptor'
         | 'latestRevisionRef'
         | 'document'
@@ -51,7 +51,7 @@ export function useRichTextEditorMentions(
         editableRef,
         bridge,
         documentHandle,
-        currentPushedUpdateEditorIdRef,
+        isCurrentStateBinding,
         documentDescriptor,
         latestRevisionRef,
         document,
@@ -146,7 +146,7 @@ export function useRichTextEditorMentions(
         }) => {
             const mentions = addonsRef.current?.mentions;
 
-            if (!mentions || !editableRef.current) {
+            if (!isCurrentStateBinding() || !mentions || !editableRef.current) {
                 return;
             }
 
@@ -186,7 +186,7 @@ export function useRichTextEditorMentions(
 
             if (
                 documentHandle.isDestroyed ||
-                currentPushedUpdateEditorIdRef.current !== documentHandle.editorId ||
+                !isCurrentStateBinding() ||
                 anchorScalar == null ||
                 headScalar == null
             ) {
@@ -221,6 +221,10 @@ export function useRichTextEditorMentions(
                     syncSelection('before');
                 }
 
+                if (!isCurrentStateBinding()) {
+                    return;
+                }
+
                 const outcome = bridge.applyCommand({
                     baseDocumentRevision: snapshot.documentVersion,
                     command: {
@@ -231,7 +235,7 @@ export function useRichTextEditorMentions(
                     },
                 });
 
-                if (outcome.type !== 'transaction' || !outcome.changed) {
+                if (!isCurrentStateBinding() || outcome.type !== 'transaction' || !outcome.changed) {
                     return;
                 }
 
@@ -248,6 +252,10 @@ export function useRichTextEditorMentions(
 
             afterLocalEngineMutation();
 
+            if (!isCurrentStateBinding()) {
+                return;
+            }
+
             mentions.onSelect?.({
                 trigger: request.trigger,
                 suggestion: request.suggestion,
@@ -258,10 +266,9 @@ export function useRichTextEditorMentions(
         [ addonsRef,
             afterLocalEngineMutation,
             bridge,
-            currentPushedUpdateEditorIdRef,
+            isCurrentStateBinding,
             document,
             documentDescriptor,
-            documentHandle.editorId,
             documentHandle.isDestroyed,
             editableRef,
             latestRevisionRef,

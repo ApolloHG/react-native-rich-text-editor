@@ -195,8 +195,9 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
             localRef.current!.insertContentJson(definition.buildFragmentJson({ title: 'a' })));
 
         expect(warn.mock.calls).toEqual([
-            [ "insertContentJson: the schema does not declare node types 'counterCard', so they render as placeholder chips." ],
+            [ 'insertContentJson: the schema does not declare node types \'counterCard\', so they render as placeholder chips.' ],
         ]);
+
         warn.mockRestore();
 
         expect(local.getByTestId('counter-atom')).toBeTruthy();

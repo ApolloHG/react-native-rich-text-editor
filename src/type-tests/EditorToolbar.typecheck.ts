@@ -32,10 +32,14 @@ const textStyleMenu: EditorToolbarItem = {
 void textStyleMenu;
 
 const invalidBinding: EditorToolbarItem = {
-    type: 'action', key: 'custom', label: 'Custom', icon: { type: 'glyph', text: 'C' },
+    type: 'action',
+    key: 'custom',
+    label: 'Custom',
+    icon: { type: 'glyph', text: 'C' },
     // @ts-expect-error attribute matching accepts only JSON scalars
-    activeWhen: { mark: 'textStyle', attribute: 'size', value: ['large'] },
+    activeWhen: { mark: 'textStyle', attribute: 'size', value: [ 'large' ] },
 };
+
 void invalidBinding;
 
 // @ts-expect-error toolbar button dimensions use numeric points
@@ -50,6 +54,7 @@ const imageIcon: EditorToolbarIcon = {
     tintable: false,
     fallbackText: 'Image',
 };
+
 const renderToolbarIcon: EditorToolbarIconRenderer = ({
     icon,
     size,
@@ -58,20 +63,31 @@ const renderToolbarIcon: EditorToolbarIconRenderer = ({
     isDisabled,
     key,
 }) => {
-    void [icon, size, color, isActive, isDisabled, key];
+    void [ icon,
+        size,
+        color,
+        isActive,
+        isDisabled,
+        key ];
+
     return undefined;
 };
+
 const inlineIcons: Pick<RichTextEditorProps, 'renderToolbarIcon'> = { renderToolbarIcon };
-void [imageIcon, inlineIcons];
+void [ imageIcon, inlineIcons ];
 // @ts-expect-error URI sources must include a URI
 const missingUri: EditorToolbarIcon = { type: 'image', source: { width: 24 } };
 void missingUri;
 
 const leafDisclosure: EditorToolbarItem = {
-    type: 'action', key: 'custom', label: 'Custom', icon: imageIcon,
+    type: 'action',
+    key: 'custom',
+    label: 'Custom',
+    icon: imageIcon,
     // @ts-expect-error disclosure belongs to groups, not leaf actions
     disclosure: 'down',
 };
+
 void leafDisclosure;
 
 import type { EditorToolbarTextColorSwatch, TextColorRequestContext } from '../index';

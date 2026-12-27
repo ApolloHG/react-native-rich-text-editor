@@ -1,5 +1,5 @@
 import type { TextAlign } from './TextAlignment';
-import { type NativeEditorDocumentChangeEvent } from './useNativeEditor';
+import { type NativeEditorDocumentChangeEvent, type NativeEditorValueSource } from './useNativeEditor';
 import { type RichTextEditorInstance } from './useRichTextEditor';
 import { type NativeEditorResolvedSelectionFrame } from './NativeEditorTypes';
 import {
@@ -89,10 +89,11 @@ export interface RemoteSelectionDecoration {
     anchor: number;
     /** Moving end. Equals `anchor` for a collapsed remote caret. */
     head: number;
-    /** Caret and label color, as a color string. */
+    /** Color used for the remote caret and selection highlight. */
     color: string;
-    /** Name shown on the caret label. */
+    /** Peer metadata for your UI. Native selections do not display a name badge. */
     name?: string;
+    /** Peer metadata for your UI. Native selections do not display avatars. */
     avatarUrl?: string;
     /** Whether that peer's editor holds focus. The caret bar is drawn only when
      *  true; the highlighted range is drawn either way. Absent counts as false. */
@@ -139,6 +140,8 @@ export interface RichTextEditorBaseProps {
     value?: string;
     /** Controlled ProseMirror JSON content. Ignored if value is set. */
     valueJSON?: DocumentJSON;
+    /** Pass the originating onDocumentChange event with an echo, or 'authoritative' for a restore. */
+    valueSource?: NativeEditorValueSource;
     /** Optional stable revision hint for `valueJSON` to avoid reserializing equal docs on rerender. */
     valueJSONRevision?: string;
     /** Controls how external `valueJSON` changes are applied. Defaults to preserving undo history. */

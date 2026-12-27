@@ -231,14 +231,14 @@ export function useEditorToolbarItems(
                                 : item.type === 'paragraph'
                                     ? `${prefix}paragraph:${index}`
                                     : item.type === 'blockquote'
-                                    ? `${prefix}blockquote:${index}`
-                                    : item.type === 'list'
-                                        ? `${prefix}list:${item.listType}:${index}`
-                                        : item.type === 'command'
-                                            ? `${prefix}command:${item.command}:${index}`
-                                            : item.type === 'node'
-                                                ? `${prefix}node:${item.nodeType}:${index}`
-                                                : `${prefix}action:${String(item.key)}:${index}`;
+                                        ? `${prefix}blockquote:${index}`
+                                        : item.type === 'list'
+                                            ? `${prefix}list:${item.listType}:${index}`
+                                            : item.type === 'command'
+                                                ? `${prefix}command:${item.command}:${index}`
+                                                : item.type === 'node'
+                                                    ? `${prefix}node:${item.nodeType}:${index}`
+                                                    : `${prefix}action:${String(item.key)}:${index}`;
         },
         []
     );
@@ -278,6 +278,7 @@ export function useEditorToolbarItems(
                     isActive = !!commands.setTextAlign && textAlign === item.align;
                     isDisabled = !commands[textAlignCommandName(item.align)];
                     break;
+
                 case 'heading': {
                     const headingNodeType = `h${item.level}`;
                     isActive = !!nodes[headingNodeType];
@@ -322,14 +323,18 @@ export function useEditorToolbarItems(
                     }
 
                     break;
+
                 case 'action': {
                     const { activeWhen } = item;
+
                     isActive = activeWhen
                         ? markAttrs?.[activeWhen.mark]?.[activeWhen.attribute] === activeWhen.value
                         : !!item.isActive;
+
                     isDisabled = !!item.isDisabled || !onToolbarAction;
                     break;
                 }
+
                 case 'node':
                     isActive = !!nodes[item.nodeType];
                     isDisabled = !insertableNodes.includes(item.nodeType);
@@ -429,6 +434,7 @@ export function useEditorToolbarItems(
                 const isMenuOpen = presentation === 'menu' && menuState?.groupKey === item.key;
 
                 const activeChildren = children.filter(child => child.isActive);
+
                 const icon = item.iconSource === 'activeChild' && activeChildren.length === 1
                     ? activeChildren[0].icon
                     : item.icon;

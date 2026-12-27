@@ -76,6 +76,7 @@ export function validFakeAwarenessSelection(
         )
             ? FAKE_AWARENESS_SELECTION_KEYS[value.type]
             : undefined;
+
     const ownKeys = Reflect.ownKeys(value);
 
     if (

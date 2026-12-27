@@ -19,14 +19,18 @@ import { V2_FAKE_STEP2_FRAME, V2_FAKE_UPDATE_FRAME } from './helpers/nativeEdito
 describe('NativeRichTextEditor (v2 document mode)', () => {
     it('defaults to rich paste and forwards live paste mode changes', () => {
         const handle = createV2LocalHandle();
+
         const { getByTestId, rerender } = render(
             <NativeRichTextEditor documentHandle={handle} />
         );
+
         expect(getByTestId('native-editor-view').props.pasteMode).toBe('rich');
-        for (const pasteMode of ['plainText', 'disabled', 'rich'] as const) {
+
+        for (const pasteMode of [ 'plainText', 'disabled', 'rich' ] as const) {
             rerender(<NativeRichTextEditor documentHandle={handle} pasteMode={pasteMode} />);
             expect(getByTestId('native-editor-view').props.pasteMode).toBe(pasteMode);
         }
+
         handle.destroy();
     });
 

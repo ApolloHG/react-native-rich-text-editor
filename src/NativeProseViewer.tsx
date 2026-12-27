@@ -1,5 +1,5 @@
 import type { AtomViewport } from './AtomHost';
-import React, { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { View, type NativeSyntheticEvent, type ViewProps } from 'react-native';
 
 import {
@@ -38,6 +38,7 @@ import {
 const VIEWER_ERROR_DOMAIN = 'viewer';
 const INVALID_MENTION_ATTRIBUTES_ERROR_CODE = 'INVALID_MENTION_ATTRIBUTES';
 const INVALID_MENTION_ATTRIBUTES_MESSAGE = 'The prepared mention attributes are not a JSON object.';
+
 const INVALID_PREPARED_INLINE_NODE_ATTRIBUTES_MESSAGE =
     'The prepared inline node attributes are not a JSON object.';
 

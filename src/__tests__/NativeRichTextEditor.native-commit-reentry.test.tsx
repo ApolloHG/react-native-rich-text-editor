@@ -193,11 +193,12 @@ it('does not duplicate content when a public same-version refresh reenters its H
     }
 });
 
-it('delivers an accepted commit to its source callback after a synchronous active-state rebind', () => {
+it.each([ 'onEditorUpdate', 'onToolbarAction' ])('delivers %s to its source callback after a synchronous active-state rebind', event => {
     const handleA = createV2LocalHandle(V2_INITIAL_DOC);
     const handleB = createV2LocalHandle(V2_DOC_B);
     const onCommitA = jest.fn();
     const onCommitB = jest.fn();
+    const onToolbarActionB = jest.fn();
     const order: string[] = [];
     let armed = false;
     let renderer!: SynchronousRenderer;
@@ -205,6 +206,7 @@ it('delivers an accepted commit to its source callback after a synchronous activ
     const componentB = (
         <NativeRichTextEditor
             documentHandle={handleB}
+            onToolbarAction={onToolbarActionB}
             onLocalCommit={() => {
                 order.push('commit B');
                 onCommitB();
@@ -260,10 +262,13 @@ it('delivers an accepted commit to its source callback after a synchronous activ
         onCommitB.mockClear();
         order.length = 0;
         armed = true;
-        const sourceCommitHandler = within(renderer.root).getByTestId(NATIVE_VIEW_TEST_ID).props.onEditorUpdate;
+        const sourceCommitHandler = within(renderer.root).getByTestId(NATIVE_VIEW_TEST_ID).props[event];
 
-        act(() => sourceCommitHandler({ nativeEvent: payload }));
+        act(() => sourceCommitHandler({
+            nativeEvent: event === 'onToolbarAction' ? { ...payload, key: 'bold' } : payload,
+        }));
 
+        expect(onToolbarActionB).not.toHaveBeenCalled();
         expect(order.slice(0, 2)).toEqual([ 'active A', 'bound B' ]);
         expect(within(renderer.root).getByTestId(NATIVE_VIEW_TEST_ID).props.editorId).toBe(handleB.editorId);
 
@@ -514,7 +519,7 @@ it('stops the old JSON callback after its HTML callback synchronously rebinds A 
             restoredJson: onJsonRestoredA.mock.calls,
         }).toEqual({
             callbacksAfterRebind: {
-                sourceJson: [], intermediateHtml: [], intermediateJson: [], restoredHtml: [], restoredJson: [], 
+                sourceJson: [], intermediateHtml: [], intermediateJson: [], restoredHtml: [], restoredJson: [],
             },
             sourceCommitCount: 1,
             restoredCommitCount: 1,

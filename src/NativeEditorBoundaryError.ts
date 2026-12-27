@@ -316,6 +316,10 @@ export class NativeEditorOperationError extends NativeEditorErrorBase {
     }
 }
 
+export function isRevisionMismatchError(error: unknown): boolean {
+    return error instanceof NativeEditorOperationError && error.code === 'REVISION_MISMATCH';
+}
+
 /** The session is not in a state that permits this call. */
 export class NativeEditorLifecycleError extends NativeEditorErrorBase {
     constructor(error: NativeEditorError) {

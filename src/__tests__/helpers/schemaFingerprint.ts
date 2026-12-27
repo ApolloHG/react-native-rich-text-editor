@@ -1,6 +1,6 @@
+import { resolveDocumentSchema } from '../../schemaResolution';
 import { createHash } from 'node:crypto';
 import {
-    resolveDocumentSchema,
     type AttrSpec,
     type MarkSpec,
     type NodeSpec,

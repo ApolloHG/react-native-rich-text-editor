@@ -216,6 +216,7 @@ export default defineConfig([
                     prev: [ 'multiline-const', 'multiline-let', 'multiline-var', 'multiline-expression' ],
                     next: '*',
                 },
+                { blankLine: 'any', prev: 'case', next: 'case' },
             ],
             'react-hooks/rules-of-hooks': 'error',
             'react-hooks/exhaustive-deps': 'error',

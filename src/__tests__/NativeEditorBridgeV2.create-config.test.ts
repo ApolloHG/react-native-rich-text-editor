@@ -214,6 +214,7 @@ describe('NativeEditorBridge v2', () => {
             });
 
             const [ configJson ] = mockNativeModule.editorV2Create.mock.calls[0];
+
             expect(JSON.parse(configJson)).toEqual({
                 initialization: {
                     type: 'localHtml',
@@ -229,12 +230,12 @@ describe('NativeEditorBridge v2', () => {
                         html: '<p>offline</p>',
                         snapshotScope: { documentId: '', lineageId: 'local-create' },
                     },
-                })
-            ).toThrow(NativeEditorEngineBoundaryError);
+                })).toThrow(NativeEditorEngineBoundaryError);
         });
 
         it('validates Markdown seeds before allocating a native document', () => {
             const seed = { type: 'localMarkdown', markdown: '# Café', selection: 'end' } as const;
+
             for (const initialization of [
                 { type: 'localMarkdown' },
                 { ...seed, markdown: null },
@@ -246,13 +247,14 @@ describe('NativeEditorBridge v2', () => {
                 const thrown = catchThrown(() =>
                     createNativeEditorDocumentHandle({
                         initialization,
-                    } as unknown as NativeEditorCreateConfig)
-                );
+                    } as unknown as NativeEditorCreateConfig));
+
                 expect({ initialization, thrown }).toEqual({
                     initialization,
                     thrown: expect.any(NativeEditorEngineBoundaryError),
                 });
             }
+
             expect(mockNativeModule.editorV2Create).not.toHaveBeenCalled();
 
             const handle = createNativeEditorDocumentHandle({ initialization: seed });
@@ -265,6 +267,7 @@ describe('NativeEditorBridge v2', () => {
             createNativeEditorDocumentHandle({
                 initialization: { type: 'localHtml', html: '<p>draft</p>', selection: 'end' },
             });
+
             createNativeEditorDocumentHandle({
                 initialization: {
                     type: 'localJson',
@@ -276,6 +279,7 @@ describe('NativeEditorBridge v2', () => {
             const forwarded = mockNativeModule.editorV2Create.mock.calls.map(
                 ([ configJson ]: [string]) => JSON.parse(configJson).initialization.selection
             );
+
             expect(forwarded).toEqual([ 'end', 'start' ]);
 
             for (const initialization of [
@@ -287,8 +291,8 @@ describe('NativeEditorBridge v2', () => {
                 const thrown = catchThrown(() =>
                     createNativeEditorDocumentHandle({
                         initialization,
-                    } as unknown as NativeEditorCreateConfig)
-                );
+                    } as unknown as NativeEditorCreateConfig));
+
                 expect({ initialization, thrown }).toEqual({
                     initialization,
                     thrown: expect.any(NativeEditorEngineBoundaryError),
@@ -327,11 +331,18 @@ describe('NativeEditorBridge v2', () => {
             });
 
             const [ configJson ] = mockNativeModule.editorV2Create.mock.calls[0];
+
             const forwarded = (JSON.parse(configJson).schema.nodes as NodeSpec[])
                 .filter(node => node.htmlClassMap != null)
                 .map(node => node.name);
 
-            expect(forwarded).toEqual([ 'paragraph', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6' ]);
+            expect(forwarded).toEqual([ 'paragraph',
+                'h1',
+                'h2',
+                'h3',
+                'h4',
+                'h5',
+                'h6' ]);
         });
 
         it('omits undefined optional fields from custom schemas', () => {

@@ -118,6 +118,7 @@ function normalizeV2SnapshotScope(value: unknown): Record<string, unknown> {
     const scope = emptyV2CreateRecord();
     scope.documentId = documentId;
     scope.lineageId = lineageId;
+
     return scope;
 }
 
@@ -142,6 +143,7 @@ function copyV2InitialSelection(
 
 export function buildV2CreateRequestUnchecked(config: NativeEditorCreateConfig): {
     envelope: Record<string, unknown>;
+    roomDocumentId: string | null;
     limits: NativeEditorCreateConfig['limits'];
     snapshotState: Uint8Array | null;
 } {
@@ -211,6 +213,7 @@ export function buildV2CreateRequestUnchecked(config: NativeEditorCreateConfig):
     }
 
     let snapshotState: Uint8Array | null = null;
+    let roomDocumentId: string | null = null;
     const initialization = initializationValue;
     const initializationType = ownV2CreateValue(initialization, 'type');
 
@@ -285,6 +288,7 @@ export function buildV2CreateRequestUnchecked(config: NativeEditorCreateConfig):
             if (snapshotScope !== undefined) {
                 localHtml.snapshotScope = normalizeV2SnapshotScope(snapshotScope);
             }
+
             copyV2InitialSelection(initialization, localHtml);
             envelope.initialization = localHtml;
             break;
@@ -303,6 +307,7 @@ export function buildV2CreateRequestUnchecked(config: NativeEditorCreateConfig):
             const room = emptyV2CreateRecord();
             room.type = 'room';
             room.documentId = documentId;
+            roomDocumentId = documentId;
             room.lineageId = lineageId;
             const snapshot = ownV2CreateValue(initialization, 'snapshot');
 
@@ -336,6 +341,7 @@ export function buildV2CreateRequestUnchecked(config: NativeEditorCreateConfig):
 
     return {
         envelope,
+        roomDocumentId,
         limits,
         snapshotState,
     };
@@ -431,6 +437,7 @@ export function cloneAndFreezeDocumentDescriptor(
 
 export function buildV2CreateRequest(config: NativeEditorCreateConfig): {
     configJson: string;
+    roomDocumentId: string | null;
     snapshotState: Uint8Array | null;
     documentDescriptor: ResolvedDocumentSchema;
 } {
@@ -459,7 +466,12 @@ export function buildV2CreateRequest(config: NativeEditorCreateConfig): {
     try {
         const configJson = serializeV2CreateEnvelope(normalized.envelope);
 
-        return { configJson, snapshotState: normalized.snapshotState, documentDescriptor };
+        return {
+            configJson,
+            roomDocumentId: normalized.roomDocumentId,
+            snapshotState: normalized.snapshotState,
+            documentDescriptor,
+        };
     } catch {
         throw invalidV2RequestError('NativeEditorBridge: invalid v2 create config');
     }

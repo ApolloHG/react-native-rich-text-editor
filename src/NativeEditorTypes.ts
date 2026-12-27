@@ -49,7 +49,8 @@ export class NativeEditorLocalAwarenessSelectionValue {
     constructor(
         readonly anchor: number,
         readonly head: number,
-    ) {}
+    ) {
+    }
 }
 
 export class NativeEditorLocalAwarenessCellSelectionValue {
@@ -58,7 +59,8 @@ export class NativeEditorLocalAwarenessCellSelectionValue {
     constructor(
         readonly anchorCell: number,
         readonly headCell: number,
-    ) {}
+    ) {
+    }
 }
 
 export type NativeEditorLocalAwarenessSelection =

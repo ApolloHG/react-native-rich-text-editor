@@ -48,11 +48,14 @@ function renderEditor(handle: NativeEditorDocumentHandle, listener: GeometryList
     const view = render(
         <NativeRichTextEditor documentHandle={handle} onTableSelectionGeometryChange={listener} />
     );
+
     const nativeView = () => view.getByTestId('native-editor-view');
+
     const emit = (nativeEvent: unknown) =>
         act(() => {
             nativeView().props.onTableSelectionGeometry({ nativeEvent });
         });
+
     const focus = () =>
         act(() => {
             nativeView().props.onFocusChange({
@@ -84,6 +87,7 @@ describe('native table selection geometry events', () => {
         emit(nativeGeometry(handle.editorId, { keyboard: KEYBOARD }));
 
         expect(typeof toolbarOwner).toBe('number');
+
         expect(listener.mock.calls).toEqual([ [ {
             editorId: handle.editorId,
             ownerId: toolbarOwner,
@@ -94,6 +98,7 @@ describe('native table selection geometry events', () => {
             rects: [ SELECTED_RECT ],
             viewport: VIEWPORT,
         } ] ]);
+
         handle.destroy();
     });
 
@@ -113,6 +118,7 @@ describe('native table selection geometry events', () => {
             [ SELECTED_RECT ],
             [ SCROLLED_RECT ],
         ]);
+
         handle.destroy();
     });
 
@@ -128,10 +134,12 @@ describe('native table selection geometry events', () => {
 
         const firstGeometry = first.mock.calls[0]?.[0];
         const secondGeometry = second.mock.calls[0]?.[0];
+
         expect({
             editorIds: [ firstGeometry?.editorId, secondGeometry?.editorId ],
             ownersDiffer: firstGeometry?.ownerId !== secondGeometry?.ownerId,
         }).toEqual({ editorIds: [ handle.editorId, handle.editorId ], ownersDiffer: true });
+
         handle.destroy();
     });
 
@@ -149,6 +157,7 @@ describe('native table selection geometry events', () => {
             [ SCROLLED_RECT ],
             [],
         ]);
+
         handle.destroy();
     });
 
@@ -189,6 +198,7 @@ describe('native table selection geometry events', () => {
             delivered: [],
             reported: [ 'NativeEditorBridge: native table selection geometry was rejected' ],
         });
+
         handle.destroy();
     });
 
@@ -216,10 +226,12 @@ describe('native table selection geometry events', () => {
         emit({ editorId: handle.editorId, ...REACT_EVENT_ENVELOPE });
 
         expect(consoleError).not.toHaveBeenCalled();
+
         expect(listener.mock.calls.map(([ geometry ]) => geometry?.rects ?? null)).toEqual([
             [ SELECTED_RECT ],
             null,
         ]);
+
         handle.destroy();
     });
 
@@ -237,6 +249,7 @@ describe('native table selection geometry events', () => {
             TABLE_POS,
             null,
         ]);
+
         handle.destroy();
     });
 
@@ -253,6 +266,7 @@ describe('native table selection geometry events', () => {
         expect(listener.mock.calls.map(([ geometry ]) => geometry?.editorId ?? null)).toEqual([
             handle.editorId,
         ]);
+
         handle.destroy();
         other.destroy();
     });
@@ -264,9 +278,11 @@ describe('native table selection geometry events', () => {
         const { view, emit } = renderEditor(first, listener);
 
         emit(nativeGeometry(first.editorId));
+
         view.rerender(
             <NativeRichTextEditor documentHandle={second} onTableSelectionGeometryChange={listener} />
         );
+
         emit(nativeGeometry(first.editorId, { tablePos: TABLE_POS + 1 }));
         emit({ editorId: first.editorId });
 
@@ -274,6 +290,7 @@ describe('native table selection geometry events', () => {
             first.editorId,
             null,
         ]);
+
         first.destroy();
         second.destroy();
     });
@@ -306,6 +323,7 @@ describe('native table selection geometry events', () => {
             TABLE_POS,
             null,
         ]);
+
         handle.destroy();
     });
 
@@ -368,6 +386,7 @@ describe('native table selection geometry events', () => {
             TABLE_POS,
             null,
         ]);
+
         handle.destroy();
     });
 
@@ -376,6 +395,7 @@ describe('native table selection geometry events', () => {
         const listener: GeometryListener = jest.fn();
         const onSelectionChange = jest.fn();
         const onActiveStateChange = jest.fn();
+
         const view = render(
             <NativeRichTextEditor
                 documentHandle={handle}
@@ -384,11 +404,14 @@ describe('native table selection geometry events', () => {
                 onActiveStateChange={onActiveStateChange}
             />
         );
+
         const nativeView = () => view.getByTestId('native-editor-view');
+
         const pushedBefore = {
             json: nativeView().props.editorUpdateJson,
             revision: nativeView().props.editorUpdateRevision,
         };
+
         onActiveStateChange.mockClear();
         const callsBefore = totalNativeModuleCalls();
 
@@ -396,6 +419,7 @@ describe('native table selection geometry events', () => {
             nativeView().props.onTableSelectionGeometry({
                 nativeEvent: nativeGeometry(handle.editorId),
             });
+
             nativeView().props.onTableSelectionGeometry({
                 nativeEvent: { editorId: handle.editorId },
             });
@@ -417,6 +441,7 @@ describe('native table selection geometry events', () => {
             activeStateEvents: [],
             pushed: pushedBefore,
         });
+
         handle.destroy();
     });
 });

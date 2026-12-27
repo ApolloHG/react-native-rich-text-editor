@@ -970,18 +970,24 @@ it('forwards lightweight document notifications for native commits without conte
     expect(onDocumentChange).not.toHaveBeenCalled();
     handle.bridge.replaceDocument({ setJson: V2_DOC_B, history: 'undoableBoundary' });
     v2Runtime.session(handle.editorId).documentOrigin = 'nativeView';
+
     const payload = {
         editorId: handle.editorId,
         updateJson: renderUpdateValue(handle.editorId),
         documentRevision: handle.bridge.getState().documentRevision,
     };
+
     act(() => {
         editor.getByTestId('native-editor-view').props.onEditorUpdate({ nativeEvent: payload });
         editor.getByTestId('native-editor-view').props.onEditorUpdate({ nativeEvent: payload });
     });
-    expect(onDocumentChange.mock.calls).toEqual([[{
-        documentRevision: payload.documentRevision, origin: 'nativeView',
-    }]]);
+
+    expect(onDocumentChange.mock.calls).toEqual([ [ {
+        editorId: handle.editorId,
+        documentRevision: payload.documentRevision,
+        origin: 'nativeView',
+    } ] ]);
+
     expect(mockNativeModule.editorV2GetContentSnapshot).not.toHaveBeenCalled();
     expect(mockNativeModule.editorV2GetDocumentJson).not.toHaveBeenCalled();
     expect(mockNativeModule.editorV2GetDocumentHtml).not.toHaveBeenCalled();
@@ -992,28 +998,38 @@ it('forwards lightweight document notifications for native commits without conte
 it('observes remote changes after initial room readiness without eager content callbacks', () => {
     const handle = createV2RoomHandle({ withSnapshot: false });
     const onDocumentChange = jest.fn();
+
     function CollaborationBoundEditor() {
         const collaboration = useYjsCollaboration({
-            documentId: 'doc-1', handle,
+            documentId: 'doc-1',
+            handle,
             transport: { url: V2_TRANSPORT_URL, connect: true },
         });
+
         return <NativeRichTextEditor {...collaboration.editorBindings} onDocumentChange={onDocumentChange} />;
     }
+
     const editor = render(<CollaborationBoundEditor />);
+
     act(() => {
         v2Runtime.pushRemoteDoc(handle.editorId, V2_INITIAL_DOC);
         v2Runtime.transportOpen(handle.editorId);
         v2Runtime.transportReceive(handle.editorId, V2_FAKE_STEP2_FRAME);
     });
+
     expect(onDocumentChange).not.toHaveBeenCalled();
+
     act(() => {
         v2Runtime.pushRemoteDoc(handle.editorId, V2_DOC_B);
         v2Runtime.transportReceive(handle.editorId, V2_FAKE_UPDATE_FRAME);
     });
-    expect(onDocumentChange.mock.calls).toEqual([[{
+
+    expect(onDocumentChange.mock.calls).toEqual([ [ {
+        editorId: handle.editorId,
         documentRevision: handle.bridge.getState().documentRevision,
         origin: 'remoteCollaboration',
-    }]]);
+    } ] ]);
+
     expect(mockNativeModule.editorV2GetContentSnapshot).not.toHaveBeenCalled();
     expect(mockNativeModule.editorV2GetDocumentHtml).not.toHaveBeenCalled();
     editor.unmount();

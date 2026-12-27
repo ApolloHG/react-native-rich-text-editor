@@ -1,3 +1,4 @@
+import { isPlainRecord } from './JsonObject';
 import type {
     EditorMentionNodeTheme,
     EditorMentionSuggestionOptionTheme,
@@ -6,24 +7,9 @@ import type {
 } from './EditorTheme';
 import { normalizeEditorTheme } from './EditorStyleSheetNormalization';
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-    return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
 function hasOnlyOwnKeys(value: Record<string, unknown>, fields: readonly string[]): boolean {
     return Reflect.ownKeys(value).every(key => typeof key === 'string' && fields.includes(key));
 }
-
-export const MENTION_NODE_STRING_FIELDS = [
-    'textColor',
-    'backgroundColor',
-    'borderColor',
-] as const satisfies readonly (keyof EditorMentionNodeTheme)[];
-
-export const MENTION_NODE_NUMBER_FIELDS = [
-    'borderWidth',
-    'borderRadius',
-] as const satisfies readonly (keyof EditorMentionNodeTheme)[];
 
 export const MENTION_OPTION_STRING_FIELDS = [
     'textColor',

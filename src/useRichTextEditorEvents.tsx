@@ -7,7 +7,6 @@ import { type useRichTextEditorUpdates } from './useRichTextEditorUpdates';
 import { type useRichTextEditorCommands } from './useRichTextEditorCommands';
 import {
     type NativeUpdateEvent,
-    type NativeEditorErrorBinding,
     type NativeErrorEvent,
     type NativeExternalTextCompositionEvent,
     type NativeSelectionEvent,
@@ -24,7 +23,7 @@ import {
     INVALID_INLINE_NODE_ATTRIBUTES_ERROR_CODE,
     INVALID_INLINE_NODE_ATTRIBUTES_MESSAGE,
 } from './inlineNodes';
-import { parseJsonObject } from './JsonObject';
+import { isPlainRecord as isRecord, parseJsonObject } from './JsonObject';
 import {
     isSameTableSelectionGeometry,
     normalizeNativeTableSelectionGeometry,
@@ -32,7 +31,6 @@ import {
 import { type TableSelectionGeometry } from './TableTypes';
 import {
     acceptNativeCommitPayload,
-    isRecord,
     externalCompositionErrorPayload,
     parseSelectionFromUpdate,
     publicSelection,
@@ -50,8 +48,8 @@ export function useRichTextEditorEvents(
         | 'lastNativeDrivenRevisionRef'
         | 'document'
         | 'onLocalCommitRef'
-        | 'nativeErrorBindingRef'
-        | 'nativeErrorBinding'
+        | 'binding'
+        | 'isCurrentStateBinding'
         | 'externalCompositionManager'
         | 'scalarSelectionRef'
         | 'selectionRef'
@@ -93,8 +91,8 @@ export function useRichTextEditorEvents(
         applyTypedUpdateState,
         document,
         onLocalCommitRef,
-        nativeErrorBindingRef,
-        nativeErrorBinding,
+        binding,
+        isCurrentStateBinding,
         externalCompositionManager,
         scalarSelectionRef,
         applyUpdateState,
@@ -121,53 +119,31 @@ export function useRichTextEditorEvents(
         onPressInlineNodeRef,
     } = context;
 
-    const admitNativeBindingEvent = useCallback(
-        (payload: unknown): NativeEditorErrorBinding | null => {
-            if (!isRecord(payload)) {
-                return null;
-            }
-
-            const currentBinding = nativeErrorBindingRef.current;
-
-            if (
-                currentBinding !== nativeErrorBinding ||
-                !currentBinding.mounted ||
-                currentBinding.generation !== nativeErrorBinding.generation ||
-                currentBinding.handle !== nativeErrorBinding.handle ||
-                currentBinding.editorId !== nativeErrorBinding.editorId ||
-                nativeErrorBinding.handle.isDestroyed
-            ) {
-                return null;
-            }
-
-            const presentedEditorId = payload.editorId;
-
-            if (
-                typeof presentedEditorId !== 'string' ||
-                normalizeNativeEditorV2DecimalId(presentedEditorId) !== presentedEditorId ||
-                presentedEditorId !== nativeErrorBinding.editorId
-            ) {
-                return null;
-            }
-
-            return currentBinding;
-        },
-        [ nativeErrorBinding, nativeErrorBindingRef ]
-    );
-
     const isForThisEditor = useCallback(
-        (payload: { editorId: string }) => payload.editorId === editorId,
-        [ editorId ]
+        (payload: { editorId: string }) => isCurrentStateBinding() && payload.editorId === editorId,
+        [ editorId, isCurrentStateBinding ]
     );
 
-    const handleEditorUpdate = useCallback(
-        (event: NativeSyntheticEvent<NativeUpdateEvent>) => {
-            if (admitNativeBindingEvent(event.nativeEvent) == null) {
+    const admitNativeBindingEvent = useCallback(
+        (payload: unknown) => {
+            if (!isRecord(payload) || !isCurrentStateBinding() || binding.handle.isDestroyed ||
+                normalizeNativeEditorV2DecimalId(payload.editorId) !== binding.editorId) {
+                return null;
+            }
+
+            return binding;
+        },
+        [ binding, isCurrentStateBinding ]
+    );
+
+    const applyNativeCommit = useCallback(
+        (payload: NativeUpdateEvent) => {
+            if (admitNativeBindingEvent(payload) == null) {
                 return;
             }
 
             const accepted = acceptNativeCommitPayload(
-                event.nativeEvent,
+                payload,
                 documentHandle.editorId,
                 lastAcceptedNativeCommitRevisionRef.current
             );
@@ -196,6 +172,11 @@ export function useRichTextEditorEvents(
             lastNativeDrivenRevisionRef,
             onLocalCommitRef,
             refreshAtomsFromUpdate ]
+    );
+
+    const handleEditorUpdate = useCallback(
+        (event: NativeSyntheticEvent<NativeUpdateEvent>) => applyNativeCommit(event.nativeEvent),
+        [ applyNativeCommit ]
     );
 
     const handleEditorError = useCallback(
@@ -489,27 +470,14 @@ export function useRichTextEditorEvents(
             // action (link/image/custom key) has no commit to refresh.
             if (updateJson != null || documentRevision != null) {
                 if (typeof updateJson === 'string' && typeof documentRevision === 'string') {
-                    const accepted = acceptNativeCommitPayload(
-                        {
-                            editorId: event.nativeEvent.editorId,
-                            documentRevision,
-                            updateJson,
-                        },
-                        documentHandle.editorId,
-                        lastAcceptedNativeCommitRevisionRef.current
-                    );
-
-                    if (accepted != null) {
-                        lastAcceptedNativeCommitRevisionRef.current = accepted.documentRevision;
-                        lastNativeDrivenRevisionRef.current = accepted.documentRevision;
-                        refreshAtomsFromUpdate(accepted.snapshot);
-                        applyTypedUpdateState(accepted.snapshot);
-                        document.refresh();
-                        onLocalCommitRef.current?.();
-                    }
+                    applyNativeCommit({ editorId: event.nativeEvent.editorId, documentRevision, updateJson });
                 }
             } else if (typeof stateJson === 'string') {
                 applyUpdateState(stateJson);
+            }
+
+            if (!isCurrentStateBinding()) {
+                return;
             }
 
             if (key === LINK_TOOLBAR_ACTION_KEY) {
@@ -532,20 +500,15 @@ export function useRichTextEditorEvents(
 
             onToolbarActionRef.current?.(key);
         },
-        [ applyTypedUpdateState,
+        [ applyNativeCommit,
             applyUpdateState,
-            document,
-            documentHandle.editorId,
             documentHandle.isDestroyed,
+            isCurrentStateBinding,
             isForThisEditor,
-            lastAcceptedNativeCommitRevisionRef,
-            lastNativeDrivenRevisionRef,
-            onLocalCommitRef,
             onToolbarActionRef,
             openImageRequest,
             openLinkRequest,
-            openTextColorRequest,
-            refreshAtomsFromUpdate ]
+            openTextColorRequest ]
     );
 
     const handleInlineNodePress = useCallback(

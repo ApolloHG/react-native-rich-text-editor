@@ -1,3 +1,4 @@
+import { parseJsonObject } from './JsonObject';
 import { useCallback, useEffect, useLayoutEffect } from 'react';
 import {
     type NativeEditorAtomicRenderSnapshot,
@@ -16,7 +17,6 @@ import {
     equalAtomInstances,
     stringifyCachedJson,
     serializeRenderNotice,
-    isRecord,
     parseSelectionFromUpdate,
     parseActiveStateFromUpdate,
     isPositionInvalidError,
@@ -41,8 +41,7 @@ export function useRichTextEditorUpdates(
         | 'activeStateKeyRef'
         | 'selectionEventActiveStateRef'
         | 'onActiveStateChangeRef'
-        | 'pushedUpdateBindingGenerationRef'
-        | 'currentPushedUpdateEditorIdRef'
+        | 'isCurrentStateBinding'
         | 'pushRevisionRef'
         | 'lastPushedEngineRevisionRef'
         | 'setPushedUpdate'
@@ -73,8 +72,7 @@ export function useRichTextEditorUpdates(
         activeStateKeyRef,
         selectionEventActiveStateRef,
         onActiveStateChangeRef,
-        pushedUpdateBindingGenerationRef,
-        currentPushedUpdateEditorIdRef,
+        isCurrentStateBinding,
         pushRevisionRef,
         lastPushedEngineRevisionRef,
         setPushedUpdate,
@@ -87,14 +85,6 @@ export function useRichTextEditorUpdates(
         latestPresentedStateRevisionRef,
         onLocalCommitRef,
     } = context;
-
-    const stateBindingGeneration = pushedUpdateBindingGenerationRef.current;
-
-    const isCurrentStateBinding = useCallback(
-        () => currentPushedUpdateEditorIdRef.current === editorId &&
-            pushedUpdateBindingGenerationRef.current === stateBindingGeneration,
-        [ currentPushedUpdateEditorIdRef, editorId, pushedUpdateBindingGenerationRef, stateBindingGeneration ]
-    );
 
     const updateAtomSelection = useCallback(
         (selection: Selection, instances = atomStateRef.current.instances) => {
@@ -418,20 +408,9 @@ export function useRichTextEditorUpdates(
     );
 
     const pushEngineUpdateToView = useCallback(() => {
-        if (documentHandle.isDestroyed) {
+        if (!isCurrentStateBinding() || documentHandle.isDestroyed) {
             return;
         }
-
-        const sourceEditorId = documentHandle.editorId;
-        const sourceBindingGeneration = pushedUpdateBindingGenerationRef.current;
-
-        const isCurrentSource = () => {
-            const current =
-                sourceEditorId === currentPushedUpdateEditorIdRef.current &&
-                sourceBindingGeneration === pushedUpdateBindingGenerationRef.current;
-
-            return current;
-        };
 
         const allocation = allocateEditorUpdateRevision(pushRevisionRef.current);
 
@@ -448,39 +427,39 @@ export function useRichTextEditorUpdates(
         // renderState can synchronously re-enter React and bind this
         // component to another handle. Do not let any side effect from A
         // reach B once that happens.
-        if (!isCurrentSource()) {
+        if (!isCurrentStateBinding()) {
             return;
         }
 
         refreshAtomsFromUpdate(snapshot);
 
-        if (!isCurrentSource()) {
+        if (!isCurrentStateBinding()) {
             return;
         }
 
         const updateJson = serializeRenderNotice(snapshot);
 
-        if (!isCurrentSource()) {
+        if (!isCurrentStateBinding()) {
             return;
         }
 
-        if (!applyTypedUpdateState(snapshot, isCurrentSource)) {
+        if (!applyTypedUpdateState(snapshot, isCurrentStateBinding)) {
             return;
         }
 
-        if (!isCurrentSource()) {
+        if (!isCurrentStateBinding()) {
             return;
         }
 
         lastPushedEngineRevisionRef.current = snapshot.documentVersion;
 
-        if (!isCurrentSource()) {
+        if (!isCurrentStateBinding()) {
             return;
         }
 
         pushRevisionRef.current = allocation.revision;
 
-        if (!isCurrentSource()) {
+        if (!isCurrentStateBinding()) {
             return;
         }
 
@@ -488,7 +467,7 @@ export function useRichTextEditorUpdates(
             json: updateJson,
             resetJson: reset?.json,
             revision: allocation.revision,
-            editorId: sourceEditorId,
+            editorId: documentHandle.editorId,
         });
 
         if (bridge._pendingViewReset === reset) {
@@ -496,12 +475,11 @@ export function useRichTextEditorUpdates(
         }
     }, [ applyTypedUpdateState,
         bridge,
-        currentPushedUpdateEditorIdRef,
+        isCurrentStateBinding,
         documentHandle.editorId,
         documentHandle.isDestroyed,
         lastPushedEngineRevisionRef,
         pushRevisionRef,
-        pushedUpdateBindingGenerationRef,
         refreshAtomsFromUpdate,
         selectionEventActiveStateRef,
         setPushedUpdate ]);
@@ -634,10 +612,21 @@ export function useRichTextEditorUpdates(
         lastNativeDrivenRevisionRef ]);
 
     const afterLocalEngineMutation = useCallback(() => {
+        if (!isCurrentStateBinding() || documentHandle.isDestroyed) {
+            return;
+        }
+
         onLocalCommitRef.current?.();
         pushEngineUpdateToView();
-        document.refresh();
-    }, [ document, onLocalCommitRef, pushEngineUpdateToView ]);
+
+        if (isCurrentStateBinding()) {
+            document.refresh();
+        }
+    }, [ document,
+        documentHandle,
+        isCurrentStateBinding,
+        onLocalCommitRef,
+        pushEngineUpdateToView ]);
 
     return {
         refreshAtomsFromUpdate,
@@ -655,11 +644,5 @@ function parseUpdateStateJson(updateJson: string | null | undefined): Record<str
         return null;
     }
 
-    try {
-        const candidate = JSON.parse(updateJson) as unknown;
-
-        return isRecord(candidate) ? candidate : null;
-    } catch {
-        return null;
-    }
+    return parseJsonObject(updateJson);
 }

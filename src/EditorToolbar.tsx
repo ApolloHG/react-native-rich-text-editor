@@ -24,14 +24,11 @@ export {
 export {
     type EditorToolbarFrame,
     EditorToolbarFrameOwnerProvider,
-    isEditorToolbarFocusPreservationActive,
     setActiveEditorToolbarFrameOwnerForEditor,
     useEditorToolbarFrames,
     setEditorToolbarMentionState,
     _setEditorToolbarFrameForTests,
     _resetEditorToolbarFrameRegistryForTests,
-    _beginEditorToolbarInteractionForTests,
-    _endEditorToolbarInteractionForTests,
 } from './EditorToolbarRegistry';
 export { DEFAULT_EDITOR_TOOLBAR_ITEMS } from './EditorToolbarItems';
 export { EditorToolbar } from './EditorToolbarComponent';

@@ -21,8 +21,115 @@ import {
 } from '../NativeRichTextEditor';
 
 import { fakeDocForText, V2_FAKE_STEP2_FRAME } from './helpers/nativeEditorV2Fake';
+import { IMAGE_TOOLBAR_ACTION_KEY } from '../RichTextEditorSerialization';
 
 describe('NativeRichTextEditor (v2 document mode)', () => {
+    it('scopes a controlled JSON revision to its document handle', () => {
+        const a = createV2LocalHandle(V2_INITIAL_DOC);
+        const b = createV2LocalHandle(V2_DOC_B);
+        const revision = '1';
+
+        const view = render(
+            <NativeRichTextEditor documentHandle={a} valueJSON={V2_INITIAL_DOC} valueJSONRevision={revision} />
+        );
+
+        view.rerender(
+            <NativeRichTextEditor documentHandle={b} valueJSON={V2_DOC_B} valueJSONRevision={revision} />
+        );
+
+        expect(b.bridge.getDocumentJson()).toEqual(V2_DOC_B);
+        expect(mockNativeModule.editorV2ApplyLocalApi).not.toHaveBeenCalled();
+        view.unmount();
+        a.destroy();
+        b.destroy();
+    });
+
+    it('rejects an echoed value from another editor at the same revision after a parent round trip', () => {
+        const a = createV2LocalHandle(V2_INITIAL_DOC);
+        const b = createV2LocalHandle(V2_DOC_B);
+        const ref = createRef<NativeRichTextEditorRef>();
+        const onDocumentChange = jest.fn();
+        const onContentChangeJSON = jest.fn();
+
+        const view = render(
+            <NativeRichTextEditor
+                documentHandle={a}
+                ref={ref}
+                onDocumentChange={onDocumentChange}
+                onContentChangeJSON={onContentChangeJSON}
+            />
+        );
+
+        act(() => ref.current!.setContentJson(V2_DOC_C));
+        const source = JSON.parse(JSON.stringify(onDocumentChange.mock.calls[0][0]));
+        const valueJSON = onContentChangeJSON.mock.calls[0][0];
+        b.bridge.replaceDocument({ setJson: V2_INITIAL_DOC, history: 'undoableBoundary' });
+        expect(source.documentRevision).toEqual(b.bridge.getState().documentRevision);
+
+        view.rerender(
+            <NativeRichTextEditor documentHandle={b} valueJSON={valueJSON} valueSource={source} />
+        );
+
+        expect(b.bridge.getDocumentJson()).toEqual(V2_INITIAL_DOC);
+        expect(mockNativeModule.editorV2ApplyLocalApi).not.toHaveBeenCalled();
+        view.unmount();
+        a.destroy();
+        b.destroy();
+    });
+
+    it.each([ 'switch', 'return', 'unmount' ])('retires commands and pending image requests on %s', transition => {
+        const a = createV2LocalHandle(V2_INITIAL_DOC);
+        const b = createV2LocalHandle(V2_DOC_B);
+        const ref = createRef<NativeRichTextEditorRef>();
+        const onLocalCommit = jest.fn();
+        const onRequestImage = jest.fn();
+
+        const view = render(
+            <NativeRichTextEditor documentHandle={a} ref={ref} onRequestImage={onRequestImage} onLocalCommit={onLocalCommit} />
+        );
+
+        act(() => view.getByTestId('native-editor-view').props.onToolbarAction({
+            nativeEvent: { key: IMAGE_TOOLBAR_ACTION_KEY, editorId: a.editorId },
+        }));
+
+        const [ request ] = onRequestImage.mock.calls[0];
+        const saved = ref.current!;
+
+        if (transition === 'unmount') {
+            view.unmount();
+        } else {
+            view.rerender(<NativeRichTextEditor documentHandle={b} ref={ref} onLocalCommit={onLocalCommit} />);
+
+            if (transition === 'return') {
+                view.rerender(<NativeRichTextEditor documentHandle={a} ref={ref} onLocalCommit={onLocalCommit} />);
+            }
+        }
+
+        act(() => {
+            saved.insertText('wrong');
+            request.insertImage('https://example.test/late.png');
+            saved.setContentJson(V2_DOC_C);
+            saved.undo();
+        });
+
+        expect(mockNativeModule.editorV2ApplyInput).not.toHaveBeenCalled();
+        expect(mockNativeModule.editorV2ApplyCommand).not.toHaveBeenCalled();
+        expect(mockNativeModule.editorV2ReplaceDocument).not.toHaveBeenCalled();
+        expect(mockNativeModule.editorV2Undo).not.toHaveBeenCalled();
+        expect(onLocalCommit).not.toHaveBeenCalled();
+        expect(a.bridge.getDocumentJson()).toEqual(V2_INITIAL_DOC);
+        expect(b.bridge.getDocumentJson()).toEqual(V2_DOC_B);
+
+        if (transition !== 'unmount') {
+            act(() => ref.current!.insertText('current'));
+            expect(onLocalCommit).toHaveBeenCalledTimes(1);
+            view.unmount();
+        }
+
+        a.destroy();
+        b.destroy();
+    });
+
     it('drives the toolbar from collapsed stored state without leaking it into explicit mirrors', () => {
         const handle = createV2LocalHandle({
             type: 'doc',
@@ -52,11 +159,13 @@ describe('NativeRichTextEditor (v2 document mode)', () => {
         const pushedNotice = () => JSON.parse(
             getByTestId('native-editor-view').props.editorUpdateJson as string
         ) as unknown;
+
         const engineNotice = () => {
             const engine = handle.bridge.renderUpdate();
 
             return { documentVersion: engine.documentVersion, stateRevision: engine.stateRevision };
         };
+
         const presentedActiveState = () => onActiveStateChange.mock.calls.at(-1)![0] as {
             marks: Record<string, boolean>;
         };

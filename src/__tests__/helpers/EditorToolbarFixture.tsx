@@ -2,14 +2,6 @@ jest.mock('expo-modules-core', () => ({
     requireNativeModule: () => ({ getToolbarIcon: require('./toolbarIconNativeMock').getToolbarIcon }),
 }));
 
-//
-// Tests cover:
-// - Renders all 12 buttons (B, I, U, S, bullet list, ordered list, indent, outdent, line break, HR, undo, redo)
-// - Active mark state shows visual feedback (bold: true -> button has active style)
-// - Disabled state for undo/redo (canUndo: false -> undo button disabled)
-// - Button presses fire correct callbacks
-// - Uses Record<string, boolean> for ActiveState (not string[])
-
 import React from 'react';
 
 import { Text } from 'react-native';

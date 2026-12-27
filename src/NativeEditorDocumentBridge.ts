@@ -122,6 +122,8 @@ export class NativeEditorDocumentBridge {
 
     private _collaborationProtocolAdapterSubscription: { remove(): void } | null = null;
 
+    private readonly _transportSubscriptions = new Set<{ remove(): void }>();
+
     /** @internal Created by createNativeEditorDocumentHandle. */
     constructor(editorId: string) {
         this._editorId = editorId;
@@ -218,11 +220,18 @@ export class NativeEditorDocumentBridge {
         this._collaborationProtocolAdapter = null;
         this._collaborationProtocolAdapterSubscription?.remove();
         this._collaborationProtocolAdapterSubscription = null;
+
+        for (const subscription of this._transportSubscriptions) {
+            subscription.remove();
+        }
+
+        this._transportSubscriptions.clear();
         this._errorListeners.clear();
     }
 
     /** Subscribe to autonomous native failures; returns the unsubscribe. */
     addErrorListener(listener: (error: NativeEditorErrorBase) => void): () => void {
+        this.assertAlive();
         this._errorListeners.add(listener);
 
         return () => {
@@ -641,6 +650,12 @@ export class NativeEditorDocumentBridge {
             }
         );
 
-        return () => subscription.remove();
+        this._transportSubscriptions.add(subscription);
+
+        return () => {
+            if (this._transportSubscriptions.delete(subscription)) {
+                subscription.remove();
+            }
+        };
     }
 }

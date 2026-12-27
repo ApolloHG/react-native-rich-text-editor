@@ -11,14 +11,16 @@ const IMAGE_URI = 'file:///toolbar-icon.png';
 describe('consumer toolbar icons', () => {
     it('passes resolved appearance and state to a renderer without changing button actions', () => {
         const onToolbarAction = jest.fn();
+
         const renderToolbarIcon = jest.fn<
             ReturnType<EditorToolbarIconRenderer>,
             Parameters<EditorToolbarIconRenderer>
         >(({ color, size }) => (
-            <Text testID="custom-icon" style={{ color, fontSize: size }}>
+            <Text testID={'custom-icon'} style={{ color, fontSize: size }}>
                 Custom
             </Text>
         ));
+
         const { getByTestId, getByLabelText } = renderToolbar({
             renderToolbarIcon,
             onToolbarAction,
@@ -33,6 +35,7 @@ describe('consumer toolbar icons', () => {
                 },
             ],
         });
+
         expect(renderToolbarIcon).toHaveBeenLastCalledWith({
             icon: { type: 'glyph', text: 'C' },
             key: 'custom',
@@ -41,10 +44,12 @@ describe('consumer toolbar icons', () => {
             isActive: true,
             isDisabled: false,
         });
+
         expect(StyleSheet.flatten(getByTestId('custom-icon').props.style)).toEqual({
             color: CUSTOM_COLOR,
             fontSize: CUSTOM_SIZE,
         });
+
         fireEvent.press(getByLabelText('Custom action'));
         expect(onToolbarAction).toHaveBeenCalledWith('custom');
     });
@@ -68,6 +73,7 @@ describe('consumer toolbar icons', () => {
                 },
             ],
         });
+
         expect(getByText('Fallback glyph')).toBeTruthy();
         expect(queryByText('Hidden glyph')).toBeNull();
     });
@@ -75,8 +81,10 @@ describe('consumer toolbar icons', () => {
     it('renders group menu children with disabled state and resolved disabled colour', () => {
         const measurement = jest
             .spyOn(View.prototype, 'measureInWindow')
-            .mockImplementation((callback) => callback(0, 0, 40, 32));
+            .mockImplementation(callback => callback(0, 0, 40, 32));
+
         const renderToolbarIcon = jest.fn(({ key }) => <Text>{`custom-${key}`}</Text>);
+
         const { getByLabelText, getByText } = renderToolbar({
             renderToolbarIcon,
             onToolbarAction: jest.fn(),
@@ -106,8 +114,10 @@ describe('consumer toolbar icons', () => {
                 },
             ],
         });
+
         fireEvent.press(getByLabelText('Group'));
         expect(getByText('custom-group:child')).toBeTruthy();
+
         expect(renderToolbarIcon).toHaveBeenCalledWith(
             expect.objectContaining({
                 key: 'group:child',
@@ -115,6 +125,7 @@ describe('consumer toolbar icons', () => {
                 color: CUSTOM_COLOR,
             })
         );
+
         measurement.mockRestore();
     });
 
@@ -135,8 +146,10 @@ describe('consumer toolbar icons', () => {
                 },
             ],
         });
+
         const image = UNSAFE_getByType(Image);
         expect(image.props.source).toEqual({ uri: IMAGE_URI });
+
         expect(StyleSheet.flatten(image.props.style)).toEqual(
             expect.objectContaining({
                 width: CUSTOM_SIZE,
@@ -144,6 +157,7 @@ describe('consumer toolbar icons', () => {
                 tintColor: CUSTOM_COLOR,
             })
         );
+
         fireEvent(image, 'error', { nativeEvent: { error: 'Cannot decode image' } });
         expect(getByText('Failed image')).toBeTruthy();
     });
@@ -155,10 +169,13 @@ it('preserves the default Material glyph and fixed icon size without an icon pac
             { type: 'mark', mark: 'bold', label: 'Bold', icon: { type: 'default', id: 'bold' } },
         ],
     });
+
     const { glyph, fontFamily } = require('./helpers/toolbarIconNativeMock').getToolbarIcon(
         'format-bold'
     );
+
     const icon = getByText(glyph);
+
     expect(StyleSheet.flatten(icon.props.style)).toEqual(
         expect.objectContaining({
             fontFamily,
@@ -167,5 +184,6 @@ it('preserves the default Material glyph and fixed icon size without an icon pac
             fontStyle: 'normal',
         })
     );
+
     expect(icon.props.allowFontScaling).toBe(false);
 });

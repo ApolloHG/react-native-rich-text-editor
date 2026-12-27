@@ -1,3 +1,4 @@
+import { isPlainRecord as isRecord } from './JsonObject';
 import { Image } from 'react-native';
 import type {
     EditorToolbarButtonStyle,
@@ -136,10 +137,6 @@ export function equalAtomInstances(
     );
 }
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-    return value != null && typeof value === 'object' && !Array.isArray(value);
-}
-
 export function parseSelectionFromUpdate(value: unknown): Selection | null {
     if (!isRecord(value)) {
         return null;
@@ -177,7 +174,9 @@ export function parseSelectionFromUpdate(value: unknown): Selection | null {
 }
 
 export function publicSelection(selection: Selection): Selection {
-    const { anchorScalar: _anchorScalar, headScalar: _headScalar, posScalar: _posScalar, endScalar: _endScalar, ...visible } = selection;
+    const {
+        anchorScalar: _anchorScalar, headScalar: _headScalar, posScalar: _posScalar, endScalar: _endScalar, ...visible
+    } = selection;
 
     return visible;
 }
@@ -220,10 +219,6 @@ export function parseActiveStateFromUpdate(value: unknown): ActiveState | null {
         allowedMarks: stringArray(value.allowedMarks),
         insertableNodes: stringArray(value.insertableNodes),
     };
-}
-
-export function isRevisionMismatchError(error: unknown): boolean {
-    return error instanceof NativeEditorOperationError && error.code === 'REVISION_MISMATCH';
 }
 
 export function isPositionInvalidError(error: unknown): boolean {
@@ -281,8 +276,12 @@ export function acceptNativeCommitPayload(
 }
 
 function mapToolbarIconForNative(icon: EditorToolbarIcon): EditorToolbarIcon {
-    if (icon.type !== 'image') return icon;
+    if (icon.type !== 'image') {
+        return icon;
+    }
+
     const source = Image.resolveAssetSource(icon.source);
+
     return source?.uri ? { ...icon, source } : { type: 'glyph', text: icon.fallbackText ?? '?' };
 }
 
@@ -294,6 +293,7 @@ export function mapToolbarChildForNative(
     onRequestImage?: RichTextEditorProps['onRequestImage']
 ): EditorToolbarGroupChildItem {
     const icon = mapToolbarIconForNative(item.icon);
+
     if (item.type === 'link') {
         return {
             type: 'action',
@@ -543,26 +543,21 @@ export function stringifyCachedJson(value: unknown): string {
 export function useSerializedValue<T>(
     value: T | null | undefined,
     serialize: (value: T) => string | undefined,
-    revision?: unknown
+    revision?: unknown,
+    owner?: object
 ): string | undefined {
     const cacheRef = useRef<{
         value: T | null | undefined;
         revision: unknown;
-        hasRevision: boolean;
+        owner: object | undefined;
         serialized: string | undefined;
     } | null>(null);
 
-    const hasRevision = revision !== undefined;
     const cached = cacheRef.current;
 
-    if (cached) {
-        if (hasRevision && cached.hasRevision && Object.is(cached.revision, revision)) {
-            return cached.serialized;
-        }
-
-        if (Object.is(cached.value, value) && cached.hasRevision === hasRevision) {
-            return cached.serialized;
-        }
+    if (cached && cached.owner === owner && Object.is(cached.revision, revision) &&
+        (Object.is(cached.value, value) || (revision !== undefined && value != null && cached.value != null))) {
+        return cached.serialized;
     }
 
     const serialized = value == null ? undefined : serialize(value);
@@ -570,7 +565,7 @@ export function useSerializedValue<T>(
     cacheRef.current = {
         value,
         revision,
-        hasRevision,
+        owner,
         serialized,
     };
 

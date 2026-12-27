@@ -29,6 +29,7 @@ import {
 } from './NativeEditorResultNormalization';
 import { isTextAlign, isTextAlignState } from './TextAlignment';
 import { validEditorMentionTheme } from './EditorMentionThemeValidation';
+
 export function validListContext(value: unknown): value is ListContext {
     if (!isPlainRecord(value)) {
         return false;
@@ -67,7 +68,7 @@ function validLeafRenderElement(value: unknown): value is RenderElement {
     switch (value.type) {
         case 'textRun':
             return (
-                hasExactOwnKeys(value, ['type', 'text', 'marks']) &&
+                hasExactOwnKeys(value, [ 'type', 'text', 'marks' ]) &&
                 typeof value.text === 'string' &&
                 Array.isArray(value.marks) &&
                 value.marks.every(validRenderMark)
@@ -94,7 +95,7 @@ function validLeafRenderElement(value: unknown): value is RenderElement {
                     validListContext(value.listContext))
             );
         case 'blockEnd':
-            return hasExactOwnKeys(value, ['type']);
+            return hasExactOwnKeys(value, [ 'type' ]);
         case 'voidInline':
             return (
                 hasOnlyOwnKeys(value, [
@@ -123,7 +124,7 @@ function validLeafRenderElement(value: unknown): value is RenderElement {
             );
         case 'inlineNodeEnd':
             return (
-                hasExactOwnKeys(value, ['type', 'text']) &&
+                hasExactOwnKeys(value, [ 'type', 'text' ]) &&
                 typeof value.text === 'string'
             );
         case 'voidBlock':
@@ -190,20 +191,38 @@ function isInlineNodeContentElement(element: Record<string, unknown>): boolean {
 }
 
 function inlineNodeOpenAfter(open: boolean, element: unknown): boolean | null {
-    if (!isPlainRecord(element)) return null;
-    if (element.type === 'inlineNodeStart') return open ? null : true;
-    if (element.type === 'inlineNodeEnd') return open ? false : null;
-    if (open && !isInlineNodeContentElement(element)) return null;
+    if (!isPlainRecord(element)) {
+        return null;
+    }
+
+    if (element.type === 'inlineNodeStart') {
+        return open ? null : true;
+    }
+
+    if (element.type === 'inlineNodeEnd') {
+        return open ? false : null;
+    }
+
+    if (open && !isInlineNodeContentElement(element)) {
+        return null;
+    }
+
     return open;
 }
 
 function validInlineNodePairing(block: unknown[]): boolean {
     let open = false;
+
     for (const element of block) {
         const next = inlineNodeOpenAfter(open, element);
-        if (next === null) return false;
+
+        if (next === null) {
+            return false;
+        }
+
         open = next;
     }
+
     return !open;
 }
 
@@ -211,7 +230,7 @@ function validRenderBlocks(value: unknown): value is RenderElement[][] {
     return (
         Array.isArray(value) &&
         value.every(
-            (block) => Array.isArray(block) && validInlineNodePairing(block),
+            block => Array.isArray(block) && validInlineNodePairing(block),
         ) &&
         validRenderElements(value.flat())
     );
@@ -224,30 +243,48 @@ export function normalizeRenderBlocks(
 }
 
 export function validRenderElement(value: unknown): value is RenderElement {
-    return validRenderElements([value]);
+    return validRenderElements([ value ]);
 }
 
 const MAX_RENDER_ELEMENT_COUNT = 7_000_000;
 const RENDER_DOCUMENT_POSITION_LIMIT = 0xffff_ffff;
 
 function validRenderElements(roots: unknown[]): boolean {
-    if (roots.length > MAX_RENDER_ELEMENT_COUNT) return false;
+    if (roots.length > MAX_RENDER_ELEMENT_COUNT) {
+        return false;
+    }
+
     const tableIds = new Set<string>();
-    return roots.every((value) => {
-        if (!isPlainRecord(value)) return false;
+
+    return roots.every(value => {
+        if (!isPlainRecord(value)) {
+            return false;
+        }
+
         if (value.type === 'table') {
             if (
-                !hasExactOwnKeys(value, ['type', 'tableId']) ||
+                !hasExactOwnKeys(value, [ 'type', 'tableId' ]) ||
                 typeof value.tableId !== 'string' ||
                 tableIds.has(value.tableId)
-            )
+            ) {
                 return false;
+            }
+
             tableIds.add(value.tableId);
+
             return true;
         }
-        if (!validLeafRenderElement(value)) return false;
-        if (value.docPos === undefined) return true;
+
+        if (!validLeafRenderElement(value)) {
+            return false;
+        }
+
+        if (value.docPos === undefined) {
+            return true;
+        }
+
         const position = nativeEditorV2U32(value.docPos);
+
         return position !== null && position < RENDER_DOCUMENT_POSITION_LIMIT;
     });
 }
@@ -271,11 +308,16 @@ export function normalizeRenderPatch(
         return undefined;
     }
 
-    if (!validRenderBlocks(value.renderBlocks)) return undefined;
+    if (!validRenderBlocks(value.renderBlocks)) {
+        return undefined;
+    }
+
     const renderBlocks = value.renderBlocks;
+
     const baseDocumentVersion = normalizeNativeEditorV2DecimalId(
         value.baseDocumentVersion,
     );
+
     const startIndex = nativeEditorV2U32(value.startIndex);
     const deleteCount = nativeEditorV2U32(value.deleteCount);
 
@@ -297,7 +339,7 @@ export function normalizeRenderSelection(value: unknown): Selection | null {
     }
 
     if (value.type === 'all') {
-        return hasExactOwnKeys(value, ['type']) ? { type: 'all' } : null;
+        return hasExactOwnKeys(value, [ 'type' ]) ? { type: 'all' } : null;
     }
 
     if (value.type === 'text') {
@@ -337,7 +379,7 @@ export function normalizeRenderSelection(value: unknown): Selection | null {
     }
 
     if (value.type === 'cell') {
-        if (!hasExactOwnKeys(value, ['type', 'anchorCell', 'headCell'])) {
+        if (!hasExactOwnKeys(value, [ 'type', 'anchorCell', 'headCell' ])) {
             return null;
         }
 
@@ -352,7 +394,7 @@ export function normalizeRenderSelection(value: unknown): Selection | null {
     }
 
     if (value.type === 'node') {
-        if (!hasOnlyOwnKeys(value, ['type', 'pos', 'posScalar', 'endScalar'])) {
+        if (!hasOnlyOwnKeys(value, [ 'type', 'pos', 'posScalar', 'endScalar' ])) {
             return null;
         }
 
@@ -365,9 +407,11 @@ export function normalizeRenderSelection(value: unknown): Selection | null {
 
         if (Object.prototype.hasOwnProperty.call(value, 'endScalar')) {
             const endScalar = nativeEditorV2U32(value.endScalar);
+
             if (endScalar == null || endScalar < posScalar) {
                 return null;
             }
+
             return { type: 'node', pos, posScalar, endScalar };
         }
 
@@ -420,7 +464,7 @@ export function normalizeRenderHistoryState(
 ): HistoryState | null {
     if (
         !isPlainRecord(value) ||
-        !hasExactOwnKeys(value, ['canUndo', 'canRedo'])
+        !hasExactOwnKeys(value, [ 'canUndo', 'canRedo' ])
     ) {
         return null;
     }
@@ -495,7 +539,7 @@ export function normalizeNativeEditorV2RenderUpdateValue(
 
     if (
         !isPlainRecord(parsed) ||
-        !hasExactOwnKeys(parsed, ['renderBlocks', 'renderPatch', ...RENDER_STATE_FIELD_KEYS])
+        !hasExactOwnKeys(parsed, [ 'renderBlocks', 'renderPatch', ...RENDER_STATE_FIELD_KEYS ])
     ) {
         return null;
     }
@@ -504,6 +548,7 @@ export function normalizeNativeEditorV2RenderUpdateValue(
         parsed.renderBlocks === null
             ? null
             : normalizeRenderBlocks(parsed.renderBlocks);
+
     const renderPatch = normalizeRenderPatch(parsed.renderPatch);
     const state = normalizeRenderStateFields(parsed);
 
@@ -537,7 +582,7 @@ export function normalizeNativeEditorV2RenderStateValue(
 
     if (
         !isPlainRecord(parsed) ||
-        !hasExactOwnKeys(parsed, ['voidBlocks', ...RENDER_STATE_FIELD_KEYS])
+        !hasExactOwnKeys(parsed, [ 'voidBlocks', ...RENDER_STATE_FIELD_KEYS ])
     ) {
         return null;
     }

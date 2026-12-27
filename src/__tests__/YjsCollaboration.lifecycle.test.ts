@@ -76,6 +76,8 @@ describe('YjsCollaboration (native-transport controller)', () => {
             }));
 
         expect(result.current.state.status).toBe('disconnected');
+        expect(runtime.module.editorV2CollaborationConfigureTransport).toHaveBeenCalledTimes(1);
+        expect(runtime.module.editorV2CollaborationSetAwareness).toHaveBeenCalledTimes(1);
         expect(result.current.state.documentJson).toBeNull();
         expect(result.current.isConnected).toBe(false);
         expect(result.current.editorBindings.documentHandle).toBe(handle);
@@ -123,6 +125,7 @@ describe('YjsCollaboration (native-transport controller)', () => {
         connect = true;
         rerender();
         expect(configuredTransport()).toMatchObject({ connect: true });
+        expect(runtime.module.editorV2CollaborationConfigureTransport).toHaveBeenCalledTimes(2);
         expect(onStateChange).toHaveBeenCalled();
         expect(result.current.state.status).toBe('connecting');
     });

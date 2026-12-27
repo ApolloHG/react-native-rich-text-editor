@@ -24,10 +24,6 @@ export const editorToolbarMentionStateListeners = new Set<EditorToolbarFrameList
 
 export let nextEditorToolbarRegistrationId = 1;
 
-export let activeEditorToolbarInteractions = 0;
-
-export let editorToolbarFocusPreserveUntil = 0;
-
 export let activeEditorToolbarFrameOwnerId: number | null = null;
 
 export function allocateEditorToolbarRegistrationId(): number {
@@ -60,8 +56,6 @@ export interface EditorToolbarMentionState {
 }
 
 export let editorToolbarMentionState: EditorToolbarMentionState | null = null;
-
-export const EDITOR_TOOLBAR_FOCUS_PRESERVE_MS = 750;
 
 export function areToolbarFramesEqual(
     left: EditorToolbarFrame | undefined,
@@ -156,24 +150,6 @@ export function unregisterEditorToolbarFrame(id: number) {
     }
 }
 
-export function preserveEditorToolbarFocusForNextBlur() {
-    editorToolbarFocusPreserveUntil = Date.now() + EDITOR_TOOLBAR_FOCUS_PRESERVE_MS;
-}
-
-export function beginEditorToolbarInteraction() {
-    activeEditorToolbarInteractions += 1;
-    preserveEditorToolbarFocusForNextBlur();
-}
-
-export function endEditorToolbarInteraction() {
-    activeEditorToolbarInteractions = Math.max(0, activeEditorToolbarInteractions - 1);
-    preserveEditorToolbarFocusForNextBlur();
-}
-
-export function isEditorToolbarFocusPreservationActive(): boolean {
-    return activeEditorToolbarInteractions > 0 || Date.now() <= editorToolbarFocusPreserveUntil;
-}
-
 export function setActiveEditorToolbarFrameOwnerForEditor(ownerId: number, isActive: boolean) {
     const nextOwnerId = isActive
         ? ownerId
@@ -262,19 +238,9 @@ export function _setEditorToolbarFrameForTests(
 export function _resetEditorToolbarFrameRegistryForTests() {
     editorToolbarFrames.clear();
     editorToolbarMentionState = null;
-    activeEditorToolbarInteractions = 0;
-    editorToolbarFocusPreserveUntil = 0;
     activeEditorToolbarFrameOwnerId = null;
     notifyEditorToolbarFrameListeners();
     notifyEditorToolbarMentionStateListeners();
-}
-
-export function _beginEditorToolbarInteractionForTests() {
-    beginEditorToolbarInteraction();
-}
-
-export function _endEditorToolbarInteractionForTests() {
-    endEditorToolbarInteraction();
 }
 
 export const BUTTON_HIT = 44;

@@ -7,6 +7,7 @@ import type { EditorToolbarItem } from '../EditorToolbar';
 it('forwards custom rendering inline and image descriptors to the native keyboard toolbar', () => {
     const handle = createV2LocalHandle();
     const renderToolbarIcon = jest.fn(() => <Text>Consumer icon</Text>);
+
     const toolbarItems: EditorToolbarItem[] = [
         {
             type: 'action',
@@ -15,32 +16,39 @@ it('forwards custom rendering inline and image descriptors to the native keyboar
             icon: { type: 'image', source: { uri: 'file:///custom.png' }, tintable: false },
         },
     ];
+
     const props = {
         documentHandle: handle,
         toolbarItems,
         renderToolbarIcon,
         onToolbarAction: jest.fn(),
     };
+
     const { getByText, getByTestId, rerender, unmount } = render(
-        <NativeRichTextEditor {...props} toolbarPlacement="inline" />
+        <NativeRichTextEditor {...props} toolbarPlacement={'inline'} />
     );
+
     expect(getByText('Consumer icon')).toBeTruthy();
     expect(renderToolbarIcon).toHaveBeenCalled();
     renderToolbarIcon.mockClear();
-    rerender(<NativeRichTextEditor {...props} toolbarPlacement="keyboard" />);
+    rerender(<NativeRichTextEditor {...props} toolbarPlacement={'keyboard'} />);
     expect(renderToolbarIcon).not.toHaveBeenCalled();
+
     expect(JSON.parse(getByTestId('native-editor-view').props.toolbarItemsJson)).toEqual(
         toolbarItems
     );
+
     unmount();
     handle.destroy();
 });
 
 it('reuses bundled glyphs across inline toolbar colour changes', () => {
     const handle = createV2LocalHandle();
+
     const toolbarItems: EditorToolbarItem[] = [
         { type: 'mark', mark: 'bold', label: 'Bold', icon: { type: 'default', id: 'bold' } },
     ];
+
     const props = { documentHandle: handle, toolbarItems, toolbarPlacement: 'inline' as const };
     const { rerender, unmount } = render(<NativeRichTextEditor {...props} />);
     expect(mockNativeModule.getToolbarIcon).toHaveBeenCalledWith('format-bold');

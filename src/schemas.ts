@@ -39,16 +39,4 @@ export type {
     TableRole,
     TablesSchemaOptions,
 } from './TableTypes';
-export { resolveDocumentSchema } from './schemaResolution';
-export {
-    defaultEmptyDocument,
-    resolveDocumentDescriptor,
-    normalizeDocumentJson,
-} from './schemaDocument';
-
-export {
-    ATOM_HTML_DENIED_ATTRS,
-    ATOM_HTML_DENIED_TAGS,
-    ATOM_HTML_IDENTIFIER,
-    RESERVED_WIRE_NODE_TYPES,
-} from './atomPolicy';
+export { resolveDocumentDescriptor } from './schemaDocument';
