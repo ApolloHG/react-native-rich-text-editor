@@ -48,6 +48,7 @@ cp "$repo_root/LICENSE" "$repo_root/THIRD_PARTY_NOTICES.md" \
   "$repo_root/RUST-STANDARD-LIBRARY-NOTICES.html" "$package_fixture/"
 cp "$repo_root/expo-module.config.json" "$package_fixture/expo-module.config.json"
 cp "$repo_root/ReactNativeProseEditor.podspec" "$package_fixture/ReactNativeProseEditor.podspec"
+cp "$repo_root/android/expand-native-libraries.gradle" "$package_fixture/android/"
 cp "$repo_root/android/src/main/baseline-prof.txt" "$package_fixture/android/src/main/baseline-prof.txt"
 cp \
   "$repo_root/android/src/debug/java/com/apollohg/editor/viewer/PreparedProseDrawInstrumentation.kt" \
@@ -58,6 +59,8 @@ cp \
 for viewer_source in \
   "ios/Viewer/CoreTextProseLayoutEngine.swift" \
   "ios/Viewer/PreparedProseDrawingView.swift" \
+  "ios/Viewer/PreparedProseDrawingView+Images.swift" \
+  "ios/Viewer/PreparedProseDrawingView+TableSelection.swift" \
   "ios/Viewer/PreparedProseInstrumentation.swift" \
   "ios/Viewer/PreparedProseLayout.swift" \
   "ios/Viewer/PreparedProseLayoutCache.swift" \
@@ -69,6 +72,7 @@ for viewer_source in \
   "ios/Fabric/NativeEditorFocusHostComponentView.mm" \
   "ios/Viewer/Fabric/PREPPreparedProseViewerComponentView.h" \
   "ios/Viewer/Fabric/PREPPreparedProseViewerComponentView.mm" \
+  "ios/Viewer/Fabric/PreparedProsePropsConversions.h" \
   "ios/Viewer/Fabric/PreparedProseMeasurementsManager.mm"
 do
   printf '// package entry fixture\n' > "$package_fixture/$viewer_source"

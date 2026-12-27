@@ -93,6 +93,7 @@ function makeFixture(name) {
     "src/specs",
     "ios",
     "android/build.gradle",
+    "android/expand-native-libraries.gradle",
     "android/consumer-rules.pro",
     "android/expo",
     "android/src/debug",
@@ -503,7 +504,10 @@ function runRn076ConsumerFixtures() {
     "expo-module.config.json",
     "react-native.config.js",
     "android/build.gradle",
+    "android/expand-native-libraries.gradle",
     "android/expo",
+    "android/src/main/assets/editor-icons",
+    "android/src/main/default-icons/editor-icons",
     "android/src/main/jni",
     "common/cpp",
     "src/specs",
@@ -529,6 +533,15 @@ function runRn076ConsumerFixtures() {
     /RN 0\.76 package is missing rust\/android\/x86_64\/libeditor_core\.so\.xz/,
   );
   copyPath(repoRoot, root, "rust/android/x86_64/libeditor_core.so.xz");
+
+  const defaultMap = "android/src/main/default-icons/editor-icons/MaterialDesignIcons.json";
+  rmSync(join(root, defaultMap));
+  expectFailure(
+    "RN 0.76 consumer without the default toolbar glyph map",
+    runRn076Validator("--validate-package-root", root),
+    /RN 0\.76 package is missing android\/src\/main\/default-icons\/editor-icons\/MaterialDesignIcons\.json/,
+  );
+  copyPath(repoRoot, root, defaultMap);
 
   const androidBuildPath = join(root, "android/build.gradle");
   const androidBuildSource = readFileSync(androidBuildPath, "utf8");

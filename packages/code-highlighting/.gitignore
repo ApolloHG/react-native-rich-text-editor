@@ -1,4 +1,6 @@
 rust/target/
+rust/android/
+rust/ios/
 android/build/
 android/src/main/jniLibs/
 ios/NativeEditorHighlighting.xcframework/

@@ -1,5 +1,9 @@
 require 'json'
 package = JSON.parse(File.read(File.join(__dir__, 'package.json')))
+unless system('node', File.join(__dir__, 'swiftpm.plugin.js'))
+  raise 'NativeEditorCodeHighlighting could not expand its published XCFramework'
+end
+
 Pod::Spec.new do |s|
   s.name = 'NativeEditorCodeHighlighting'
   s.version = package['version']
@@ -15,7 +19,7 @@ Pod::Spec.new do |s|
   s.dependency 'ReactNativeProseEditor'
   s.source_files = 'ios/*.swift'
   s.vendored_frameworks = 'ios/NativeEditorHighlighting.xcframework'
-  s.preserve_paths = 'ios/native_editor_highlightingFFI/**/*'
+  s.preserve_paths = ['ios/native_editor_highlightingFFI/**/*', 'ios/NativeEditorHighlighting.xcframework/**/*']
   s.script_phases = [{
     :name => 'Expose native_editor_highlightingFFI',
     :execution_position => :before_compile,

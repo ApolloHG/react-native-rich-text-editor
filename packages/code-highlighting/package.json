@@ -17,9 +17,16 @@
   "files": [
     "dist",
     "src",
-    "ios",
-    "android",
-    "!android/build",
+    "ios/*.swift",
+    "ios/native_editor_highlightingFFI",
+    "android/build.gradle",
+    "android/consumer-rules.pro",
+    "android/src/main/AndroidManifest.xml",
+    "android/src/main/java",
+    "rust/android/*/libnative_editor_highlighting.so.xz",
+    "rust/ios/NativeEditorHighlighting.xcframework.tar.xz",
+    "swiftpm.plugin.js",
+    "react-native.config.js",
     "expo-module.config.json",
     "Package.swift",
     "NativeEditorCodeHighlighting.podspec",
@@ -32,6 +39,9 @@
   "peerDependencies": {
     "@apollohg/react-native-rich-text-editor": "2.5.0",
     "expo": ">=52.0.0"
+  },
+  "swiftpmConfig": {
+    "autolinkingPlugin": "./swiftpm.plugin.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

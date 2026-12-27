@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-[[ "$#" -eq 3 ]] || { echo "usage: $0 RUST_TARGET INPUT OUTPUT" >&2; exit 1; }
+[[ "$#" -eq 3 || ( "$#" -eq 4 && "$4" =~ ^[a-z][a-z0-9_]*$ ) ]] || {
+    echo "usage: $0 RUST_TARGET INPUT OUTPUT [UNIFFI_NAMESPACE]" >&2
+    exit 1
+}
 target="$1"
 input="$2"
 output="$3"
@@ -23,8 +26,11 @@ llvm_objcopy="$(llvm_tool llvm-objcopy)"
 work_dir="$(mktemp -d "${TMPDIR:-/tmp}/editor-core-prelink.XXXXXX")"
 trap 'rm -rf "$work_dir"' EXIT
 merged_object="$work_dir/merged.o"
-prelinked_object="$work_dir/editor_core.o"
+prelinked_object="$work_dir/${4:-editor_core}.o"
 
+if [[ "$#" -eq 4 ]]; then
+    UNIFFI_SYMBOL_PREFIXES=("uniffi_${4}_" "ffi_${4}_")
+fi
 exported_symbols=()
 for prefix in "${UNIFFI_SYMBOL_PREFIXES[@]}"; do
     exported_symbols+=(-exported_symbol "_${prefix}*")

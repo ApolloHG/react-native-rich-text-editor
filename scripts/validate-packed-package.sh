@@ -659,6 +659,9 @@ RUBY
   [[ -f "$ios_project/Podfile.lock" ]] || fail "CocoaPods did not produce Podfile.lock"
   [[ -s "$packed_editor_dir/ios/EditorCore.xcframework/Info.plist" ]] || \
     fail "iOS consumer pod install did not expand EditorCore.xcframework from its published archive"
+  if [[ -n "${CODE_HIGHLIGHTING_TARBALL:-}" ]]; then
+    require_file "$packed_editor_dir-code-highlighting" "ios/NativeEditorHighlighting.xcframework/Info.plist"
+  fi
   editor_pod_xcconfig="$ios_project/Pods/Target Support Files/ReactNativeProseEditor/ReactNativeProseEditor.debug.xcconfig"
   [[ -f "$editor_pod_xcconfig" ]] || \
     fail "iOS packed consumer did not generate ReactNativeProseEditor build settings"
@@ -726,6 +729,7 @@ NODE
   grep -Fq 'NativeEditorModule.self' "$provider" || fail "Expo did not register the editor"
   if [[ -n "${CODE_HIGHLIGHTING_TARBALL:-}" ]]; then
     grep -Fq 'NativeCodeHighlightingModule.self' "$provider" || fail "Expo did not register highlighting"
+    require_file "node_modules/@apollohg/react-native-rich-text-editor-code-highlighting" "ios/NativeEditorHighlighting.xcframework/Info.plist"
   fi
   xcodebuild -quiet -project ios/PackedConsumer.xcodeproj -scheme PackedConsumer \
     -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$derived" \
@@ -755,16 +759,12 @@ validate_android_consumer() {
   [[ -x "$example_android_dir/gradlew" ]] || fail "local example Gradle wrapper is missing"
   [[ -d "$example_node_modules" ]] || fail "local example Android dependencies are missing; run npm install in example/"
 
-  mkdir -p "$android_consumer"
-  cp -R "$example_android_dir" "$android_consumer/android"
-  # The example checkout may contain Gradle transforms and CMake state for the
-  # source package. A packed-consumer validation must start without those
-  # artifacts so its only editor dependency is the extracted project below.
-  rm -rf "$android_consumer/android/.gradle" \
-    "$android_consumer/android/.idea" \
-    "$android_consumer/android/build" \
-    "$android_consumer/android/app/.cxx" \
-    "$android_consumer/android/app/build"
+  mkdir -p "$android_consumer/android"
+  # Skip the source checkout's build caches even while the example is compiling.
+  COPYFILE_DISABLE=1 tar -cf - -C "$example_android_dir" \
+    --exclude='./.gradle' --exclude='./.kotlin' --exclude='./.idea' \
+    --exclude='./build' --exclude='./app/.cxx' --exclude='./app/build' . \
+    | tar -xf - -C "$android_consumer/android"
   # Do not inherit the example app manifest: it declares this checkout via
   # file:.., which Expo autolinking would load alongside the extracted module
   # below and produce duplicate Kotlin classes. The symlink still supplies the
@@ -785,15 +785,37 @@ validate_android_consumer() {
   ln -s "$example_node_modules" "$android_consumer/node_modules"
   cat >> "$android_consumer/android/settings.gradle" <<'GRADLE'
 
-include ':packedEditorCore'
-project(':packedEditorCore').projectDir = new File(System.getenv('PACKED_EDITOR_ANDROID_DIR'))
+include ':apollohg_react-native-rich-text-editor'
+project(':apollohg_react-native-rich-text-editor').projectDir = new File(System.getenv('PACKED_EDITOR_ANDROID_DIR'))
+
+// The example and validator share dependency sources, never compiler outputs.
+def dependenciesRoot = new File(rootDir, '../node_modules').canonicalFile.toPath()
+def consumerBuild = new File(rootDir, 'build/dependencies')
+gradle.beforeProject { dependency ->
+    if (dependency.projectDir.canonicalFile.toPath().startsWith(dependenciesRoot)) {
+        dependency.layout.buildDirectory.set(new File(consumerBuild, dependency.name))
+    }
+}
 GRADLE
   cat >> "$android_consumer/android/app/build.gradle" <<'GRADLE'
 
 dependencies {
-    implementation project(':packedEditorCore')
+    implementation project(':apollohg_react-native-rich-text-editor')
 }
 GRADLE
+  if [[ -n "${CODE_HIGHLIGHTING_TARBALL:-}" ]]; then
+    mkdir -p "$android_consumer/highlighting"
+    tar -xzf "$CODE_HIGHLIGHTING_TARBALL" --strip-components=1 -C "$android_consumer/highlighting"
+    cat >> "$android_consumer/android/settings.gradle" <<'GRADLE'
+include ':packedHighlighting'
+project(':packedHighlighting').projectDir = new File(rootDir, '../highlighting/android')
+GRADLE
+    cat >> "$android_consumer/android/app/build.gradle" <<'GRADLE'
+dependencies {
+    implementation project(':packedHighlighting')
+}
+GRADLE
+  fi
   mkdir -p "$android_consumer/android/app/src/main/java/com/apollohg/nativeeditorexample"
   cat > "$android_consumer/android/app/src/main/java/com/apollohg/nativeeditorexample/PackedEditorCoreProbe.kt" <<'KOTLIN'
 package com.apollohg.nativeeditorexample
@@ -837,7 +859,20 @@ KOTLIN
   unzip -Z1 "$apk" > "$apk_entries" || fail "Android consumer APK entries cannot be read"
   for abi in arm64-v8a armeabi-v7a x86 x86_64; do
     grep -Fxq "lib/$abi/libeditor_core.so" "$apk_entries" || fail "Android consumer package is missing libeditor_core.so for $abi"
+    if [[ -n "${CODE_HIGHLIGHTING_TARBALL:-}" ]]; then
+      grep -Fxq "lib/$abi/libnative_editor_highlighting.so" "$apk_entries" || fail "Android consumer package is missing highlighting for $abi"
+    fi
   done
+  if [[ -n "${CODE_HIGHLIGHTING_TARBALL:-}" ]]; then
+    (
+      cd "$android_consumer/android"
+      PACKED_EDITOR_ANDROID_DIR="$root/android" NODE_PATH="$example_node_modules" GRADLE_USER_HOME="$consumer_gradle_home" \
+        ./gradlew --offline --no-daemon :packedHighlighting:expandHighlightingLibraries -PreactNativeArchitectures=x86_64
+    ) || fail "offline Android highlighting expansion failed"
+    local expanded="$android_consumer/highlighting/android/build/highlighting-jni"
+    require_file "$expanded" "x86_64/libnative_editor_highlighting.so"
+    [[ "$(find "$expanded" -name '*.so' | wc -l)" -eq 1 ]] || fail "stale ABIs after selecting x86_64"
+  fi
 }
 
 pack_ios_consumer_tarball() {
@@ -894,6 +929,7 @@ validate_package_entries() {
   ' "$root" || fail "packed package codegen discovery contract failed"
   require_file "$root" "dist/index.js"
   require_file "$root" "dist/index.d.ts"
+  require_file "$root" "android/expand-native-libraries.gradle"
   require_file "$root" "android/src/main/baseline-prof.txt"
   require_file "$root" "android/src/debug/java/com/apollohg/editor/viewer/PreparedProseDrawInstrumentation.kt"
   require_file "$root" "android/src/release/java/com/apollohg/editor/viewer/PreparedProseDrawInstrumentation.kt"
@@ -918,6 +954,8 @@ validate_package_entries() {
   for viewer_source in \
     "ios/Viewer/CoreTextProseLayoutEngine.swift" \
     "ios/Viewer/PreparedProseDrawingView.swift" \
+    "ios/Viewer/PreparedProseDrawingView+Images.swift" \
+    "ios/Viewer/PreparedProseDrawingView+TableSelection.swift" \
     "ios/Viewer/PreparedProseInstrumentation.swift" \
     "ios/Viewer/PreparedProseLayout.swift" \
     "ios/Viewer/PreparedProseLayoutCache.swift" \
@@ -925,6 +963,7 @@ validate_package_entries() {
     "ios/Viewer/ViewerDocument.swift" \
     "ios/Viewer/ViewerFontEnvironment.swift" \
     "ios/Viewer/ViewerImagePipeline.swift" \
+    "ios/Viewer/Fabric/PreparedProsePropsConversions.h" \
     "ios/Viewer/Fabric/PreparedProseMeasurementsManager.mm"
   do
     require_file "$root" "$viewer_source"
@@ -949,8 +988,22 @@ validate_packed_package_root() {
   expanded_root="$(mktemp -d "$work_dir/expanded-packed-artifacts.XXXXXX")"
 
   validate_package_entries "$root"
+  require_file "$root" "android/lint.xml"
+  require_file "$root" "scripts/subset-toolbar-icons.mjs"
+  require_file "$root" "src/defaultToolbarIcons.json"
+  ruby -rjson -e '
+    root = ARGV.fetch(0)
+    entries = JSON.parse(File.read(File.join(root, "package.json"))).fetch("exports")
+    %w[. ./viewer ./editor ./document ./schemas].each do |entry|
+      %w[types react-native default].each do |condition|
+        target = entries.fetch(entry).fetch(condition)
+        abort "Missing npm export #{entry} (#{condition}): #{target}" unless File.size?(File.join(root, target))
+      end
+    end
+  ' "$root" || fail "packed package public entry points are incomplete"
   reject_uncompressed_native_binaries "$root"
   expand_native_artifacts "$root" "$expanded_root"
+  python3 "$repo_root/scripts/check-package-sizes.py" "$2" "$expanded_root"
   node "$repo_root/scripts/tests/validate-table-package.mjs" "$root" "$expanded_root"
   "$repo_root/scripts/validate-android-rn076-consumer.sh" --validate-package-root "$root"
   validate_abi_root "$root"
@@ -981,6 +1034,7 @@ validate_packed_podspec() {
     private_headers = Array(spec.fetch("private_header_files"))
     required_private_headers = [
       "ios/Viewer/Fabric/PREPPreparedProseViewerComponentView.h",
+      "ios/Viewer/Fabric/PreparedProsePropsConversions.h",
       "common/cpp/react/renderer/components/PreparedProseViewer/**/*.h",
     ]
     abort "podspec must keep every Fabric implementation header private" unless required_private_headers.all? { |path| private_headers.include?(path) }
@@ -1060,7 +1114,7 @@ case "${1:-}" in
     require_command tar; require_command ruby; require_command pod; require_command plutil
     require_command lipo; require_command file; require_command nm; require_command python3
     extract_package_tarball "$2"
-    validate_packed_package_root "$package_dir"
+    validate_packed_package_root "$package_dir" "$2"
     validate_packed_podspec "$package_dir"
     echo "Packed npm artifact contents and exact native ABI validation passed."
     exit 0
@@ -1094,7 +1148,7 @@ tarball_path="$work_dir/$tarball_name"
 [[ -f "$tarball_path" ]] || fail "npm pack did not create $tarball_name"
 extract_package_tarball "$tarball_path"
 
-validate_packed_package_root "$package_dir"
+validate_packed_package_root "$package_dir" "$tarball_path"
 validate_abi_root "$repo_root"
 validate_copies "$repo_root" "$package_dir"
 validate_packed_podspec "$package_dir"

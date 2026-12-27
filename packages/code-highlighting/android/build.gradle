@@ -9,8 +9,14 @@ useCoreDependencies()
 group = 'com.apollohg.editor.highlighting'
 version = new groovy.json.JsonSlurper().parse(file('../package.json')).version
 
+def editor = project(':apollohg_react-native-rich-text-editor')
+apply from: new File(editor.projectDir, 'expand-native-libraries.gradle')
+def expandedLibraries = file("$buildDir/highlighting-jni")
+registerNativeLibraryExpansion('expandHighlightingLibraries', 'libnative_editor_highlighting.so', expandedLibraries, 'build:native')
+
 android {
     namespace = 'com.apollohg.editor.highlighting'
+    sourceSets.main.jniLibs.srcDirs = [expandedLibraries]
     compileSdkVersion safeExtGet('compileSdkVersion', 35)
     defaultConfig {
         minSdkVersion safeExtGet('minSdkVersion', 24)
@@ -20,6 +26,6 @@ android {
 }
 
 dependencies {
-    implementation project(':apollohg_react-native-rich-text-editor')
+    implementation editor
     implementation 'net.java.dev.jna:jna:5.18.1@aar'
 }

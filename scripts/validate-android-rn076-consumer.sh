@@ -5,6 +5,7 @@ unset npm_config_allow_scripts NPM_CONFIG_ALLOW_SCRIPTS
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 fixture_root="$repo_root/scripts/tests/android-rn076-consumer"
+icon_files=(MaterialDesignIcons.ttf MaterialDesignIcons.json)
 source "$repo_root/scripts/gradle-java-home.sh"
 work_dir="$(mktemp -d "${TMPDIR:-/tmp}/native-editor-rn076-consumer.XXXXXX")"
 export ANDROID_USER_HOME="$work_dir/android-user-home"
@@ -36,9 +37,14 @@ validate_package_root() {
 
   require_file "$root" "android/src/main/jni/CMakeLists.txt"
   require_file "$root" "android/expo/build.gradle"
+  require_file "$root" "android/expand-native-libraries.gradle"
   require_file "$root" "common/cpp/react/renderer/components/PreparedProseViewer/PreparedProseViewerShadowNode.cpp"
   require_file "$root" "common/cpp/react/renderer/components/PreparedProseViewer/PreparedProseViewerComponentDescriptor.h"
   require_file "$root" "src/specs/PreparedProseViewerNativeComponent.ts"
+  for icon in "${icon_files[@]}"; do
+    require_file "$root" "android/src/main/assets/editor-icons/$icon"
+    require_file "$root" "android/src/main/default-icons/editor-icons/$icon"
+  done
   for abi in arm64-v8a armeabi-v7a x86 x86_64; do
     require_file "$root" "rust/android/$abi/libeditor_core.so.xz"
   done
@@ -202,5 +208,19 @@ apk_entries="$work_dir/apk-entries.txt"
 unzip -Z1 "$apk" > "$apk_entries"
 grep -Fxq "lib/x86_64/libeditor_core.so" "$apk_entries" || fail "RN 0.76 APK is missing libeditor_core.so"
 grep -Fxq "assets/index.android.bundle" "$apk_entries" || fail "RN 0.76 APK is missing the bundled JavaScript entry"
+
+case "${NATIVE_EDITOR_TOOLBAR_ICONS:-full}" in
+  full) icon_root=assets ;;
+  default) icon_root=default-icons ;;
+  custom) icon_root=custom-icons ;;
+  *) fail "Unknown NATIVE_EDITOR_TOOLBAR_ICONS setting" ;;
+esac
+for icon in "${icon_files[@]}"; do
+  entry="assets/editor-icons/$icon"
+  matches="$(awk -F/ -v icon="$icon" '$NF == icon { print }' "$apk_entries")"
+  [[ "$matches" == "$entry" ]] || fail "RN 0.76 APK expected only $entry, found: $matches"
+  unzip -p "$apk" "$entry" | cmp -s - "$work_dir/extracted/package/android/src/main/$icon_root/editor-icons/$icon" \
+    || fail "RN 0.76 APK does not contain the selected $icon_root/$icon"
+done
 
 echo "RN 0.76 New Architecture release consumer passed."

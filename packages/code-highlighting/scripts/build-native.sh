@@ -4,18 +4,20 @@ package_dir="$(cd "$(dirname "$0")/.." && pwd)"
 crate_dir="$package_dir/rust"
 target_dir="${CARGO_TARGET_DIR:-$crate_dir/target}"
 mode="${1:-all}"
-cargo_binary="$(rustup which --toolchain 1.95.0 cargo)"
-export RUSTC="$(rustup which --toolchain 1.95.0 rustc)"
-export RUSTDOC="$(rustup which --toolchain 1.95.0 rustdoc)"
-cargo() { "$cargo_binary" "$@"; }
+tools="$package_dir/../../rust"
+source "$tools/toolchain.sh"
+export CARGO="$RUST_TOOLCHAIN_CARGO"
+library_name=native_editor_highlighting
+framework_name=NativeEditorHighlighting
+min_sdk_version=24
 cd "$crate_dir"
 
 if [[ "$mode" == all || "$mode" == bindings ]]; then
-    cargo build --release --locked --target-dir "$target_dir"
-    cargo run --release --locked --features cli --bin uniffi-bindgen --target-dir "$target_dir" -- \
+    "$CARGO" build --release --locked --target-dir "$target_dir"
+    "$CARGO" run --release --locked --features cli --bin uniffi-bindgen --target-dir "$target_dir" -- \
         generate --library "$target_dir/release/libnative_editor_highlighting.dylib" \
         --language swift --no-format --out-dir "$target_dir/bindings/swift"
-    cargo run --release --locked --features cli --bin uniffi-bindgen --target-dir "$target_dir" -- \
+    "$CARGO" run --release --locked --features cli --bin uniffi-bindgen --target-dir "$target_dir" -- \
         generate --library "$target_dir/release/libnative_editor_highlighting.dylib" \
         --language kotlin --no-format --out-dir "$package_dir/android/src/main/java"
     mkdir -p "$package_dir/ios/native_editor_highlightingFFI"
@@ -25,27 +27,31 @@ if [[ "$mode" == all || "$mode" == bindings ]]; then
 fi
 
 if [[ "$mode" == all || "$mode" == ios ]]; then
+    export IPHONEOS_DEPLOYMENT_TARGET=16.4
+    library="lib$library_name.a"
+    output="$crate_dir/ios"
     for target in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
-        IPHONEOS_DEPLOYMENT_TARGET=16.4 cargo build --release --locked --target "$target" --target-dir "$target_dir"
+        "$CARGO" rustc --release --locked --target "$target" --target-dir "$target_dir" --crate-type staticlib
+        mkdir -p "$output/$target"
+        bash "$tools/strip-native-library.sh" ios \
+            "$target_dir/$target/release/$library" "$target_dir/$target/stripped.a"
+        bash "$tools/prelink-ios-library.sh" "$target" "$target_dir/$target/stripped.a" \
+            "$output/$target/$library" "$library_name"
     done
-    mkdir -p "$target_dir/ios-simulator"
-    lipo -create "$target_dir/aarch64-apple-ios-sim/release/libnative_editor_highlighting.a" \
-        "$target_dir/x86_64-apple-ios/release/libnative_editor_highlighting.a" \
-        -output "$target_dir/ios-simulator/libnative_editor_highlighting.a"
-    output="$package_dir/ios/NativeEditorHighlighting.xcframework"
-    if [[ -d "$output" ]]; then rm -rf "$output"; fi
-    xcodebuild -create-xcframework \
-        -library "$target_dir/aarch64-apple-ios/release/libnative_editor_highlighting.a" \
-        -library "$target_dir/ios-simulator/libnative_editor_highlighting.a" -output "$output"
+    bash "$tools/package-ios-xcframework.sh" "$output" "$framework_name.xcframework" "$library"
+    bash "$tools/expand-ios-xcframework.sh" "$package_dir" "$framework_name" "$library_name"
 fi
 
 if [[ "$mode" == all || "$mode" == android ]]; then
+    library="lib$library_name.so"
     for pair in 'aarch64-linux-android arm64-v8a' 'armv7-linux-androideabi armeabi-v7a' 'i686-linux-android x86' 'x86_64-linux-android x86_64'; do
         target="${pair%% *}"
         abi="${pair#* }"
-        cargo ndk --target "$target" --platform 24 build --release --locked --target-dir "$target_dir"
-        mkdir -p "$package_dir/android/src/main/jniLibs/$abi"
-        cp "$target_dir/$target/release/libnative_editor_highlighting.so" "$package_dir/android/src/main/jniLibs/$abi/"
+        "$CARGO" ndk --target "$target" --platform "$min_sdk_version" build --release --locked --target-dir "$target_dir"
+        output="$crate_dir/android/$abi"
+        mkdir -p "$output"
+        bash "$tools/strip-native-library.sh" android "$target_dir/$target/release/$library" "$output/$library"
+        python3 "$tools/xz-native-library.py" compress "$output/$library" "$output/$library.xz"
     done
 fi
 if [[ "$mode" != all && "$mode" != bindings && "$mode" != ios && "$mode" != android ]]; then

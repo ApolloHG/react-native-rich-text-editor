@@ -512,7 +512,19 @@ try {
 }
 
 const highlightingJob = requireJob('build-code-highlighting');
-assert.match(highlightingJob, /key: highlighting-native-v1-/);
+const highlightingCacheSteps = ['Restore native build cache', 'Save native build cache'].map(
+  (name) => highlightingJob.split(`- name: ${name}`)[1]?.split('\n            - name:')[0]
+);
+assert.equal(cachePaths(highlightingCacheSteps[0]), cachePaths(highlightingCacheSteps[1]),
+  'highlighting restore and save paths must match');
+for (const path of ['rust/ios/NativeEditorHighlighting.xcframework.tar.xz', 'rust/android/*/libnative_editor_highlighting.so.xz']) {
+  assert.ok(cachePaths(highlightingCacheSteps[0]).includes(`packages/code-highlighting/${path}`),
+    `highlighting cache must restore ${path}`);
+}
+assert.match(highlightingJob, /key: highlighting-native-v2-.*'rust\/\*\.sh'.*'rust\/xz-native-library\.py'/,
+  'highlighting cache must track shared native packaging tools');
+assert.match(highlightingJob, /components: llvm-tools-preview/);
+assert.match(highlightingJob, /bash packages\/code-highlighting\/scripts\/test-package\.sh/);
 assert.match(highlightingJob, /packages\/code-highlighting run test:rust/);
 assert.match(publishWorkflow, /GRADLE_OPTS: -Dorg.gradle.caching=true/);
 assert.match(androidReleaseJob, /check: \[jvm-lint, rn076, api24\]/);

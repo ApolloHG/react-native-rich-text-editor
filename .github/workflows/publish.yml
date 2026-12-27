@@ -11,7 +11,13 @@ on:
             - 'Package.swift'
             - 'ios/SwiftPM/**'
             - 'swiftpm.plugin.js'
+            - 'android/expand-native-libraries.gradle'
+            - 'rust/*.sh'
+            - 'rust/xz-native-library.py'
             - 'scripts/prepare-swiftpm-svg.sh'
+            - 'scripts/check-package-sizes.py'
+            - 'scripts/validate-android-rn076-consumer.sh'
+            - 'scripts/tests/android-rn076-consumer/**'
             - 'scripts/validate-packed-package.sh'
             - 'src/EditorAddon.ts'
             - 'ios/NativeCodeHighlighting.swift'
@@ -190,12 +196,12 @@ jobs:
               uses: actions/cache/restore@v5
               with:
                   path: |
-                      packages/code-highlighting/ios/NativeEditorHighlighting.xcframework
+                      packages/code-highlighting/rust/ios/NativeEditorHighlighting.xcframework.tar.xz
                       packages/code-highlighting/ios/Generated_highlighting.swift
                       packages/code-highlighting/ios/native_editor_highlightingFFI
-                      packages/code-highlighting/android/src/main/jniLibs
+                      packages/code-highlighting/rust/android/*/libnative_editor_highlighting.so.xz
                       packages/code-highlighting/android/src/main/java/uniffi
-                  key: highlighting-native-v1-${{ runner.os }}-${{ runner.arch }}-rust-1.95.0-ndk-4.1.2-android-27.1.12297006-${{ steps.native-toolchain.outputs.xcode }}-${{ hashFiles('packages/code-highlighting/rust/src/**', 'packages/code-highlighting/rust/*.toml', 'packages/code-highlighting/rust/Cargo.lock', 'packages/code-highlighting/rust-toolchain.toml', 'packages/code-highlighting/scripts/build-native.sh') }}
+                  key: highlighting-native-v2-${{ runner.os }}-${{ runner.arch }}-rust-1.95.0-ndk-4.1.2-android-27.1.12297006-${{ steps.native-toolchain.outputs.xcode }}-${{ hashFiles('packages/code-highlighting/rust/src/**', 'packages/code-highlighting/rust/*.toml', 'packages/code-highlighting/rust/Cargo.lock', 'packages/code-highlighting/rust-toolchain.toml', 'packages/code-highlighting/scripts/build-native.sh', 'rust/*.sh', 'rust/xz-native-library.py') }}
 
             - name: Setup Node
               uses: actions/setup-node@v6
@@ -214,6 +220,7 @@ jobs:
               uses: dtolnay/rust-toolchain@1.95.0
               with:
                   targets: aarch64-apple-ios, aarch64-apple-ios-sim, x86_64-apple-ios, aarch64-linux-android, armv7-linux-androideabi, i686-linux-android, x86_64-linux-android
+                  components: llvm-tools-preview
 
             - name: Cache Cargo
               uses: Swatinem/rust-cache@v2
@@ -260,10 +267,10 @@ jobs:
               uses: actions/cache/save@v5
               with:
                   path: |
-                      packages/code-highlighting/ios/NativeEditorHighlighting.xcframework
+                      packages/code-highlighting/rust/ios/NativeEditorHighlighting.xcframework.tar.xz
                       packages/code-highlighting/ios/Generated_highlighting.swift
                       packages/code-highlighting/ios/native_editor_highlightingFFI
-                      packages/code-highlighting/android/src/main/jniLibs
+                      packages/code-highlighting/rust/android/*/libnative_editor_highlighting.so.xz
                       packages/code-highlighting/android/src/main/java/uniffi
                   key: ${{ steps.native-build-cache.outputs.cache-primary-key }}
 
@@ -282,6 +289,9 @@ jobs:
                   npm pack ./packages/code-highlighting --pack-destination code-highlighting-artifact
                   test "$(find code-highlighting-artifact -maxdepth 1 -type f -name '*.tgz' | wc -l | tr -d '[:space:]')" = 1
 
+            - name: Verify packed highlighting libraries and expansion
+              run: bash packages/code-highlighting/scripts/test-package.sh code-highlighting-artifact/*.tgz
+
             - name: Upload release artifact
               uses: actions/upload-artifact@v7
               with:
@@ -291,10 +301,10 @@ jobs:
                   path: |
                       code-highlighting-artifact/*.tgz
                       packages/code-highlighting/dist
-                      packages/code-highlighting/ios/NativeEditorHighlighting.xcframework
+                      packages/code-highlighting/rust/ios/NativeEditorHighlighting.xcframework.tar.xz
                       packages/code-highlighting/ios/Generated_highlighting.swift
                       packages/code-highlighting/ios/native_editor_highlightingFFI
-                      packages/code-highlighting/android/src/main/jniLibs
+                      packages/code-highlighting/rust/android/*/libnative_editor_highlighting.so.xz
                       packages/code-highlighting/android/src/main/java/uniffi
 
     package-contracts:
@@ -611,7 +621,7 @@ jobs:
                   npm run validate:package:ios:swiftpm
 
     ios-consumer-negative:
-        needs: build-package
+        needs: [build-package, build-code-highlighting]
         runs-on: macos-runner
         env: *xcode-27-toolchain
         timeout-minutes: 25
@@ -642,6 +652,12 @@ jobs:
                   name: ${{ env.RELEASE_ARTIFACT_NAME }}
                   path: .
 
+            - name: Download highlighting artifact
+              uses: actions/download-artifact@v8
+              with:
+                  name: code-highlighting-${{ github.run_id }}
+                  path: .
+
             - name: Prepare iOS consumer dependencies
               run: |
                   npm run prebuild:example:ios
@@ -651,7 +667,7 @@ jobs:
               run: npm run validate:package:ios:negative
 
     android-consumer-positive:
-        needs: build-package
+        needs: [build-package, build-code-highlighting]
         runs-on: linux-runner
         timeout-minutes: 25
         steps:
@@ -695,6 +711,12 @@ jobs:
                   name: ${{ env.RELEASE_ARTIFACT_NAME }}
                   path: .
 
+            - name: Download highlighting artifact
+              uses: actions/download-artifact@v8
+              with:
+                  name: code-highlighting-${{ github.run_id }}
+                  path: .
+
             - name: Resolve release tarball
               shell: bash
               run: |
@@ -707,7 +729,9 @@ jobs:
               run: npm run prebuild:example:android
 
             - name: Validate positive Android consumer
-              run: npm run validate:package:android:positive
+              run: |
+                  export CODE_HIGHLIGHTING_TARBALL="$(realpath code-highlighting-artifact/*.tgz)"
+                  npm run validate:package:android:positive
 
     android-consumer-negative:
         needs: build-package
@@ -860,6 +884,8 @@ jobs:
 
             - name: Validate React Native 0.76 release consumer
               if: matrix.check == 'rn076'
+              env:
+                  NATIVE_EDITOR_TOOLBAR_ICONS: default
               run: npm run validate:package:android:rn076
 
             - name: Enable KVM

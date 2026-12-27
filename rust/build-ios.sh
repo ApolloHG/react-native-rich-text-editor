@@ -8,7 +8,6 @@ CRATE_DIR="$SCRIPT_DIR/editor-core"
 OUT_DIR="$SCRIPT_DIR/ios"
 LIB_NAME="libeditor_core.a"
 XCFRAMEWORK_NAME="EditorCore.xcframework"
-XZ_COMPRESSION_LEVEL=9
 IOS_DEPLOYMENT_TARGET="16.4"
 
 source "$SCRIPT_DIR/toolchain.sh"
@@ -53,28 +52,7 @@ for target in "${IOS_TARGETS[@]}"; do
     fi
 done
 
-echo "==> Creating fat library for simulator targets..."
-
-mkdir -p "$OUT_DIR/sim-fat" "$OUT_DIR"
-
-lipo -create \
-    "$OUT_DIR/aarch64-apple-ios-sim/$LIB_NAME" \
-    "$OUT_DIR/x86_64-apple-ios/$LIB_NAME" \
-    -output "$OUT_DIR/sim-fat/$LIB_NAME"
-
-echo "==> Creating XCFramework..."
-
-# Remove previous framework if it exists
-rm -rf "$OUT_DIR/$XCFRAMEWORK_NAME"
-
-xcodebuild -create-xcframework \
-    -library "$OUT_DIR/aarch64-apple-ios/$LIB_NAME" \
-    -library "$OUT_DIR/sim-fat/$LIB_NAME" \
-    -output "$OUT_DIR/$XCFRAMEWORK_NAME"
-
-echo "==> Compressing XCFramework for the npm package..."
-COPYFILE_DISABLE=1 tar --options "xz:compression-level=$XZ_COMPRESSION_LEVEL" \
-    -cJf "$OUT_DIR/$XCFRAMEWORK_NAME.tar.xz" -C "$OUT_DIR" "$XCFRAMEWORK_NAME"
+bash "$SCRIPT_DIR/package-ios-xcframework.sh" "$OUT_DIR" "$XCFRAMEWORK_NAME" "$LIB_NAME"
 
 echo "==> Expanding XCFramework into package ios/ for CocoaPods..."
 bash "$SCRIPT_DIR/expand-ios-xcframework.sh"
