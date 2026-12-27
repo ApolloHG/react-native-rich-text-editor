@@ -3,6 +3,28 @@ import XCTest
 
 extension RenderBridgeTests {
 
+    func testMarkStylesMatchRawNamesAndPreserveExplicitFontInsideCode() throws {
+        let theme = try XCTUnwrap(EditorTheme.from(json: """
+        {"version":1,"marks":{"strong":{"fontFamily":"system","textDecorationLine":"underline"},"bold":{"fontStyle":"italic"}}}
+        """))
+        let rendered = RenderBridge.renderElements(fromArray: [
+            ["type": "blockStart", "nodeType": "codeBlock", "depth": 0],
+            ["type": "textRun", "text": "a", "marks": ["strong"]],
+            ["type": "textRun", "text": "b", "marks": [["type": "bold"]]],
+            ["type": "blockEnd"]
+        ], baseFont: baseFont, textColor: textColor, theme: theme)
+        let strong = rendered.attributes(at: 0, effectiveRange: nil)
+        let bold = rendered.attributes(at: 1, effectiveRange: nil)
+        let strongTraits = try XCTUnwrap(strong[.font] as? UIFont).fontDescriptor.symbolicTraits
+        let boldTraits = try XCTUnwrap(bold[.font] as? UIFont).fontDescriptor.symbolicTraits
+        XCTAssertTrue(strongTraits.contains(.traitBold))
+        XCTAssertFalse(strongTraits.contains(.traitMonoSpace))
+        XCTAssertFalse(strongTraits.contains(.traitItalic))
+        XCTAssertEqual(strong[.underlineStyle] as? Int, NSUnderlineStyle.single.rawValue)
+        XCTAssertTrue(boldTraits.contains([.traitBold, .traitItalic, .traitMonoSpace]))
+        XCTAssertNil(bold[.underlineStyle])
+    }
+
     func testTextStyleColorOverridesLinkAndCodeAndRestoresTheme() throws {
         let explicit = "#12345680"
         let href = "https://example.com"

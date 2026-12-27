@@ -193,6 +193,35 @@ describe('EditorStyleSheet', () => {
         }
     });
 
+    it('serializes raw mark names separately from built-in styles and omits empty marks', () => {
+        const theme = EditorStyleSheet.create({
+            bold: { color: 'black' },
+            marks: {
+                strong: { fontStyle: 'italic' },
+                review: [
+                    { color: 'red', fontWeight: 600 },
+                    false,
+                    [ { color: undefined, backgroundColor: 'rgba(10, 20, 30, 0.5)' } ],
+                ],
+                hidden: [ null, {} ],
+            },
+        });
+
+        expect(serializeEditorTheme(theme)).toBe(
+            '{"version":1,"marks":{"strong":{"fontStyle":"italic"},"review":{"fontWeight":"600","backgroundColor":"#0a141e80"}},"styles":{"bold":{"color":"#000000ff"}}}'
+        );
+
+        expect(serializeEditorTheme({ marks: { review: [ false, {} ] } })).toBeUndefined();
+    });
+
+    it.each([
+        [ { marks: [] }, 'marks' ],
+        [ { marks: { review: { padding: 4 } } }, 'marks.review.padding' ],
+        [ { marks: { review: [ { color: 'invalid' }, { color: 'blue' } ] } }, 'marks.review.color' ],
+    ])('rejects invalid mark styles at their property path', (theme, path) => {
+        expect(() => serializeEditorTheme(theme as never)).toThrow(path);
+    });
+
     it('serializes inlineNodes entries with the mention style fields', () => {
         const theme = EditorStyleSheet.create({
             inlineNodes: {

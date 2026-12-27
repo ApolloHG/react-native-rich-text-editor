@@ -457,7 +457,11 @@ struct EditorTheme {
            dictionary["styles"] == nil || dictionary["styles"] is [String: [String: Any]] {
             let styles = dictionary["styles"] as? [String: [String: Any]] ?? [:]
             self.init(legacyDictionary: Self.legacyProjection(styles: styles, root: dictionary))
-            styleSheet = EditorStyleSheet(styles: styles, rules: EditorStyleSheet.decodeRules(dictionary["rules"]))
+            styleSheet = EditorStyleSheet(
+                styles: styles,
+                rules: EditorStyleSheet.decodeRules(dictionary["rules"]),
+                marks: dictionary["marks"] as? [String: [String: Any]] ?? [:]
+            )
             inlineNodes = dictionary["inlineNodes"] as? [String: [String: Any]] ?? [:]
             styleSheetMentionOverrides = dictionary["mentions"] as? [String: Any]
             return

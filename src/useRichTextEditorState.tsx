@@ -6,7 +6,7 @@ import {
     type EditorToolbarItem,
 } from './EditorToolbar';
 import type React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
     _assertNativeEditorDocumentHandle,
     _getNativeEditorDocumentHandleDescriptor,
@@ -174,6 +174,8 @@ export function useRichTextEditorState(
         };
     }, [ externalCompositionManager ]);
 
+    const latestRevisionRef = useRef<string | null>(null);
+
     const { document, binding, isCurrentStateBinding } = useNativeEditorBinding({
         handle: documentHandle,
         value,
@@ -181,7 +183,10 @@ export function useRichTextEditorState(
         valueSource,
         valueJSONUpdateMode,
         revisionSignal: documentRevision ?? null,
-        onDocumentChange,
+        onDocumentChange(event) {
+            latestRevisionRef.current = event.documentRevision;
+            onDocumentChange?.(event);
+        },
         onContentChange,
         onContentChangeJSON,
         onHistoryStateChange,
@@ -302,8 +307,6 @@ export function useRichTextEditorState(
     const { frames: suppliedFocusPreservingFrames, refresh: refreshFocusPreservingFrames } =
         useFocusPreservingFrames(focusPreservingRefs, editable && isFocused);
 
-    const latestRevisionRef = useRef<string | null>(null);
-
     const pushRevisionRef = useRef(0);
 
     const lastPushedEngineRevisionRef = useRef<string | null>(null);
@@ -400,7 +403,7 @@ export function useRichTextEditorState(
     // A changed handle initially shares the previous hook render. Do not
     // trust that render's revision: establish the new mutation base only by
     // reading the currently bound handle after the rebind commits.
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (latestRevisionScopeEditorIdRef.current === editorId || documentHandle.isDestroyed) {
             return;
         }

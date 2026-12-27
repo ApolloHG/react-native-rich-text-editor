@@ -51,7 +51,9 @@ class EditorStyleSheetThemeAdmissionTest : NativeEditorExpoViewTestSupport() {
         for (invalid in listOf(
             """{"version":2,"styles":{}}""",
             """{"version":"1","styles":{}}""",
-            """{"version":1,"styles":[]}"""
+            """{"version":1,"styles":[]}""",
+            """{"version":1,"marks":[]}""",
+            """{"version":1,"marks":{"review":false}}"""
         )) {
             assertThrows(IllegalArgumentException::class.java) { view.applyThemeJson(invalid) }
             assertEquals(valid, view.lastThemeJson)

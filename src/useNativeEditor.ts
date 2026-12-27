@@ -259,6 +259,7 @@ export function useNativeEditorBinding(
             }
 
             const state = handle.bridge.getState();
+            handle.bridge._extensionBinding?.scheduleChange(state.documentRevision);
             const ready = state.documentState !== 'AwaitRemote';
             let contentKey: string | null = null;
             let snapshotHtml: string | null = null;
@@ -396,6 +397,12 @@ export function useNativeEditorBinding(
     const refreshFromEngine = useCallback(() => {
         refresh(true);
     }, [ refresh ]);
+
+    useEffect(() => handle.bridge._extensionBinding?.subscribe(revision => {
+        if (!engineViewRef.current.ready || engineViewRef.current.documentRevision !== revision) {
+            refreshFromEngine();
+        }
+    }), [ handle, refreshFromEngine ]);
 
     const serializedControlledJson = useMemo(
         () => (value == null && valueJSON != null ? JSON.stringify(valueJSON) : null),

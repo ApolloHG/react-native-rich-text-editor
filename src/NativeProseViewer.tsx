@@ -28,6 +28,10 @@ import {
     type PreparedProseViewerConfiguration,
 } from './ViewerConfiguration';
 import { defaultSchema, type SchemaDefinition } from './schemas';
+import { resolveDocumentSchema } from './schemaResolution';
+import type { EditorExtensions } from './EditorExtension';
+import { mergeExtensionPresentation } from './extensionPresentation';
+import { resolveExtensions } from './extensionRegistry';
 import { warnUndeclaredNodeTypes } from './schemaNodeTypeWarning';
 import { parseJsonObject } from './JsonObject';
 import {
@@ -94,6 +98,8 @@ export type RichTextViewerAddons = EditorAddons;
 
 /** Props shared by both content forms of {@link RichTextViewerProps}. */
 export interface RichTextViewerBaseProps extends ViewProps {
+    /** Share extension schemas, atoms, addons and styling without mounting an editor. */
+    extensions?: EditorExtensions;
     /** Schema the content is parsed against. Defaults to {@link defaultSchema}; the mention node is always added. */
     schema?: SchemaDefinition;
     /** React renderers for custom block atoms; their node specs are added to the schema. */
@@ -213,12 +219,13 @@ export function RichTextViewer(props: RichTextViewerProps) {
         contentJSON,
         contentHTML,
         schema,
-        atoms,
+        extensions,
+        atoms: viewAtoms,
         readOnly = true,
         atomsInteractive = true,
         atomViewport,
         onUpdateAtomAttrs,
-        theme,
+        theme: viewTheme,
         allowBase64Images = false,
         imageLoadingPolicy,
         resourceLimits,
@@ -226,12 +233,19 @@ export function RichTextViewer(props: RichTextViewerProps) {
         enableLinkTaps = true,
         renderImages = true,
         fontEnvironmentRevision = 0,
-        addons,
+        addons: viewAddons,
         onPressLink,
         onPressInlineNode,
         onError,
         ...viewProps
     } = props;
+
+    const resolved = useMemo(() => resolveExtensions(extensions, schema), [ extensions, schema ]);
+
+    const { atoms, addons, theme } = useMemo(
+        () => mergeExtensionPresentation(resolved, { atoms: viewAtoms, addons: viewAddons, theme: viewTheme }),
+        [ resolved, viewAtoms, viewAddons, viewTheme ]
+    );
 
     const { mentions, codeHighlighting } = useMemo(() => normalizeEditorAddons(addons), [ addons ]);
 
@@ -240,10 +254,15 @@ export function RichTextViewer(props: RichTextViewerProps) {
         [ resourceLimits ]
     );
 
-    const viewerSchema = useMemo(
-        () => withAtomsSchema(withMentionsSchema(schema ?? defaultSchema), atoms ?? []),
-        [ schema, atoms ]
-    );
+    const viewerSchema = useMemo(() => {
+        const result = withAtomsSchema(withMentionsSchema(resolved?.schema ?? schema ?? defaultSchema), viewAtoms ?? []);
+
+        if (resolved && resolveDocumentSchema(result, resolvedResourceLimits) === defaultSchema) {
+            throw new Error('Extensions produced an invalid viewer schema.');
+        }
+
+        return result;
+    }, [ resolved, schema, viewAtoms, resolvedResourceLimits ]);
 
     const configJson = useMemo(
         () =>

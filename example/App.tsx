@@ -7,18 +7,15 @@ import { createCodeHighlightingAddon } from '@apollohg/react-native-rich-text-ed
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
     DEFAULT_EDITOR_IMAGE_LOADING_POLICY,
-    EditorNodeUpdateError,
     RichTextEditor,
     useRichTextEditor,
     defaultSchema,
-    withAtomsSchema,
     withImagesSchema,
     withMentionsSchema,
     withTablesSchema,
     TASK_LIST_NODE_NAME,
     withTaskListSchema,
     type EditorAddons,
-    type EditorNodeUpdateErrorCode,
     createMentionsAddon,
     type EditorTheme,
     type ImageRequestContext,
@@ -26,19 +23,17 @@ import {
     type MentionQueryChangeEvent,
     type MentionSuggestion,
     type ReadonlyActiveState,
-    type RichTextEditorInlineNodePressEvent,
     type RichTextEditorRef,
 } from '@apollohg/react-native-rich-text-editor';
 
-import { counterCardAtom } from './components/CounterCard';
+import { counterCardExtension } from './components/CounterCard';
 import { LinkEditorModal } from './components/LinkEditorModal';
-import { nextStatus, STATUS_NODE_NAME, withStatusSchema } from './documentNodes';
+import { createStatusExtension } from './statusExtension';
 import {
     APP_TITLE,
     buildToolbarItems,
     EDITOR_PLACEHOLDER,
     INITIAL_DOCUMENT,
-    INSERT_COUNTER_ACTION_KEY,
     MENTION_SUGGESTIONS,
     MENTION_TRIGGER,
     TABLE_NAMING_PRESET,
@@ -57,18 +52,13 @@ import {
 
 const PICKED_IMAGE_COMPRESSION = 0.8;
 const NEW_COUNTER_TITLE = 'New counter';
-const STALE_REVISION_CODE: EditorNodeUpdateErrorCode = 'stale-revision';
 
 const contentSchema = withTaskListSchema(
     withImagesSchema(withTablesSchema(defaultSchema, { preset: TABLE_NAMING_PRESET }))
 );
 
-const editorAtoms = [ counterCardAtom ];
-
-const documentSchema = withAtomsSchema(
-    withStatusSchema(withMentionsSchema(contentSchema)),
-    editorAtoms
-);
+const documentSchema = withMentionsSchema(contentSchema);
+const counterCard = counterCardExtension.configure({ title: NEW_COUNTER_TITLE });
 
 const codeHighlightingAddon = createCodeHighlightingAddon({ theme: 'InspiredGitHub' });
 
@@ -95,8 +85,11 @@ function EditorScreen() {
     const [ taskListAvailable, setTaskListAvailable ] = useState(false);
     const [ statusError, setStatusError ] = useState<string | null>(null);
 
+    const extensions = useMemo(() => [ createStatusExtension(setStatusError), counterCard ], []);
+
     const editor = useRichTextEditor({
         schema: documentSchema,
+        extensions,
         initialContent: INITIAL_DOCUMENT,
         policy: { inputRules: { preset: 'markdown' } },
     });
@@ -131,16 +124,8 @@ function EditorScreen() {
     );
 
     const handleToolbarAction = useCallback((key: string) => {
-        switch (key) {
-            case INSERT_COUNTER_ACTION_KEY:
-                editorRef.current?.insertContentJson(
-                    counterCardAtom.buildFragmentJson({ title: NEW_COUNTER_TITLE, count: 0 })
-                );
-
-                break;
-            case TOGGLE_TASK_LIST_ACTION_KEY:
-                editorRef.current?.toggleList(TASK_LIST_NODE_NAME);
-                break;
+        if (key === TOGGLE_TASK_LIST_ACTION_KEY) {
+            editorRef.current?.toggleList(TASK_LIST_NODE_NAME);
         }
     }, []);
 
@@ -150,32 +135,6 @@ function EditorScreen() {
                 context.insertImage(uri);
             }
         });
-    }, []);
-
-    const handlePressInlineNode = useCallback((event: RichTextEditorInlineNodePressEvent) => {
-        if (event.nodeType !== STATUS_NODE_NAME) {
-            return;
-        }
-
-        const next = nextStatus(event.attrs.state);
-
-        void editorRef.current
-            ?.updateInlineNode(event, {
-                attrs: { state: next.state },
-                text: next.label,
-            })
-            .then(
-                () => setStatusError(null),
-                (error: unknown) => {
-                    if (!(error instanceof EditorNodeUpdateError)) {
-                        throw error;
-                    }
-
-                    if (error.code !== STALE_REVISION_CODE) {
-                        setStatusError(error.message);
-                    }
-                }
-            );
     }, []);
 
     const closeLinkRequest = useCallback(() => setLinkRequest(null), []);
@@ -206,7 +165,6 @@ function EditorScreen() {
                 <RichTextEditor
                     ref={editorRef}
                     editor={editor}
-                    atoms={editorAtoms}
                     addons={addons}
                     theme={theme}
                     toolbarItems={toolbarItems}
@@ -222,7 +180,6 @@ function EditorScreen() {
                     onToolbarAction={handleToolbarAction}
                     onRequestLink={setLinkRequest}
                     onRequestImage={handleRequestImage}
-                    onPressInlineNode={handlePressInlineNode}
                     containerStyle={styles.editorContainer}
                     style={styles.editor}
                 />

@@ -7,6 +7,7 @@ import { type NativeEditorCreateConfig } from './NativeEditorTypes';
 
 export const V2_CREATE_CONFIG_KEYS = new Set([
     'initialization',
+    'extensions',
     'schema',
     'fragmentName',
     'policy',
@@ -19,6 +20,7 @@ export const V2_CREATE_POLICY_KEYS = new Set([
     'inputFilter',
     'autoLink',
     'inputRules',
+    'behaviorRules',
     'allowBase64Images',
 ]);
 

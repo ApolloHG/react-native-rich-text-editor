@@ -4,6 +4,60 @@ import XCTest
 
 final class PreparedProseRenderingTests: XCTestCase {
 
+    func testCustomMarkStylesMatchAcrossEditorAndPreparedProse() throws {
+        let config = """
+        {"initialization":{"type":"localEmpty"},"schema":{"nodes":[
+            {"name":"doc","content":"block+","role":"doc"},
+            {"name":"paragraph","content":"inline*","group":"block","role":"textBlock"},
+            {"name":"text","group":"inline","role":"text"}
+        ],"marks":[{"name":"review"},{"name":"approved"},{"name":"bold"},{"name":"italic"},
+            {"name":"textColor","attrs":{"color":{}}}]}}
+        """
+        let reviewColor = "#174280ff"
+        let explicitColor = "#b04000ff"
+        let backgroundColor = "#dbeafeff"
+        let themeJSON = """
+        {"version":1,"styles":{"bold":{"color":"#ff0000ff"}},"marks":{
+            "review":{"fontFamily":"monospace","color":"\(reviewColor)"},
+            "approved":{"backgroundColor":"\(backgroundColor)","color":"#00ff00ff"}
+        }}
+        """
+        let marks = #"{"type":"review"},{"type":"bold"},{"type":"approved"},{"type":"italic"}"#
+        let source = """
+        {"type":"doc","content":[{"type":"paragraph","content":[
+            {"type":"text","text":"a","marks":[\(marks)]},
+            {"type":"text","text":"b","marks":[\(marks),{"type":"textColor","attrs":{"color":"\(explicitColor)"}}]}
+        ]}]}
+        """
+        let editorId = makeV2Editor(configJson: config)
+        defer { destroyV2Editor(id: editorId) }
+        let adapter = try XCTUnwrap(EditorV2Registry.adapter(forLegacyId: editorId))
+        XCTAssertNotNil(adapter.setContentJson(source))
+        let updateJSON = try XCTUnwrap(adapter.refreshFromRustState(mirrorSelection: nil))
+        let update = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(updateJSON.utf8)) as? [String: Any])
+        let blocks = try XCTUnwrap(update["renderBlocks"] as? [[NSDictionary]])
+        let theme = try XCTUnwrap(EditorTheme.from(json: themeJSON))
+        let rendered = RenderBridge.renderBlocks(fromArray: blocks, baseFont: .systemFont(ofSize: 16), textColor: .black, theme: theme)
+        XCTAssertEqual(rendered.string, "ab")
+        try withCompiledDocument(source: .json(try XCTUnwrap(adapter.documentJson())), configJSON: config) { document in
+            let layout = try prepare(document, themeJSON: themeJSON)
+            let runs = layout.blocks.flatMap(\.fragments).compactMap(\.line).flatMap(coreTextRuns)
+            let colors = [reviewColor, explicitColor]
+            XCTAssertEqual(runs.count, colors.count)
+            for (index, run) in runs.enumerated() where index < colors.count {
+                let attrs = rendered.attributes(at: index, effectiveRange: nil)
+                let expected = EditorTheme.color(from: colors[index])
+                XCTAssertEqual(attrs[.foregroundColor] as? UIColor, expected)
+                XCTAssertEqual(UIColor(cgColor: try foreground(run)), expected)
+                XCTAssertEqual(attrs[.backgroundColor] as? UIColor, EditorTheme.color(from: backgroundColor))
+                XCTAssertEqual(UIColor(cgColor: try XCTUnwrap(background(run))), EditorTheme.color(from: backgroundColor))
+                let editorFont = try XCTUnwrap(attrs[.font] as? UIFont)
+                XCTAssertTrue(editorFont.fontDescriptor.symbolicTraits.contains([.traitBold, .traitItalic, .traitMonoSpace]))
+                XCTAssertTrue(try fontTraits(run).contains([.traitBold, .traitItalic, .traitMonoSpace]))
+            }
+        }
+    }
+
     func testTextStyleColorInPreparedProseAndTableText() throws {
         let href = "https://example.com"
         let themes: [String?] = [nil, "{\"version\":1,\"styles\":{\"link\":{\"color\":\"#ff0000ff\"},\"inlineCode\":{\"color\":\"#00ff00ff\"}}}"]

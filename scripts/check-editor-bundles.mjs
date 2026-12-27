@@ -16,6 +16,7 @@ const fixtures = [
     { name: 'base', symbols: [] },
     { name: 'root', symbols: ['RichTextViewer'], budgetKiB: 450 },
     { name: 'viewer', symbols: ['RichTextViewer'], budgetKiB: 155 },
+    { name: 'extensions', symbols: ['defineExtension'] },
     { name: 'schemas', symbols: ['defaultSchema'], budgetKiB: 90 },
     { name: 'document', symbols: ['createNativeEditorDocumentHandle'], budgetKiB: 200 },
     { name: 'editor', symbols: ['RichTextEditor', 'useRichTextEditor'], budgetKiB: 410 },
@@ -26,6 +27,8 @@ function sourceFiles(map) {
 }
 
 function checkPublicEntries(folder) {
+    assert.equal(typeof require(packageName + '/extensions').defineExtension, 'function',
+        'Extension definitions must load in Node without a native runtime');
     const consumer = join(folder, 'consumer.ts');
     const lines = [];
     for (const { name, symbols } of fixtures) {

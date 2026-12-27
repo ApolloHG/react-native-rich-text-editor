@@ -42,7 +42,7 @@ export const TABLE_NAMING_PRESET: TableNamingPreset = 'prosemirror';
 export const TABLE_NAMES = TABLE_NODE_NAMES[TABLE_NAMING_PRESET];
 
 const REPOSITORY_URL = 'https://github.com/apollohg/react-native-rich-text-editor';
-const COUNTER_CARD_NODE_NAME = 'counterCard';
+export const COUNTER_CARD_NODE_NAME = 'counterCard';
 
 const REPOSITORY_LINK = link(REPOSITORY_URL);
 const SAMPLE_TEXT_COLOR = { type: 'textStyle', attrs: { color: '#c2410c' } };

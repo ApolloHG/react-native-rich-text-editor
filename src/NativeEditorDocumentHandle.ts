@@ -1,4 +1,5 @@
 import { type ResolvedDocumentSchema } from './schemas';
+import type { ResolvedExtensions } from './extensionResolution';
 import { type NativeEditorErrorBase } from './NativeEditorBoundaryError';
 import { NativeEditorDocumentBridge } from './NativeEditorDocumentBridge';
 import {
@@ -28,7 +29,7 @@ export const AUTHENTIC_NATIVE_EDITOR_DOCUMENT_HANDLES = new WeakSet<object>();
 
 export const NATIVE_EDITOR_DOCUMENT_HANDLE_DESCRIPTORS = new WeakMap<
     object,
-    { descriptor: ResolvedDocumentSchema; roomDocumentId: string | null }
+    { descriptor: ResolvedDocumentSchema; roomDocumentId: string | null; extensions?: ResolvedExtensions }
 >();
 
 /**
@@ -67,7 +68,8 @@ export class NativeEditorDocumentHandleImpl implements NativeEditorDocumentHandl
         public readonly editorId: string,
         public readonly bridge: NativeEditorDocumentBridge,
         descriptor: ResolvedDocumentSchema,
-        roomDocumentId: string | null
+        roomDocumentId: string | null,
+        extensions?: ResolvedExtensions
     ) {
         if (token !== NATIVE_EDITOR_DOCUMENT_HANDLE_TOKEN) {
             throw invalidV2RequestError(
@@ -76,7 +78,7 @@ export class NativeEditorDocumentHandleImpl implements NativeEditorDocumentHandl
         }
 
         AUTHENTIC_NATIVE_EDITOR_DOCUMENT_HANDLES.add(this);
-        NATIVE_EDITOR_DOCUMENT_HANDLE_DESCRIPTORS.set(this, { descriptor, roomDocumentId });
+        NATIVE_EDITOR_DOCUMENT_HANDLE_DESCRIPTORS.set(this, { descriptor, roomDocumentId, extensions });
     }
 
     get isDestroyed(): boolean {
@@ -169,7 +171,9 @@ export function _assertNativeEditorDocumentHandle(
 export function createNativeEditorDocumentHandle(
     config: NativeEditorCreateConfig
 ): NativeEditorDocumentHandle {
-    const { configJson, snapshotState, documentDescriptor, roomDocumentId } = buildV2CreateRequest(config);
+    const {
+        configJson, snapshotState, documentDescriptor, roomDocumentId, extensions,
+    } = buildV2CreateRequest(config);
 
     const value = unwrapNativeEditorV2Result(
         invokeNativeEditorV2('editorV2Create', configJson, snapshotState),
@@ -184,11 +188,21 @@ export function createNativeEditorDocumentHandle(
         );
     }
 
-    return new NativeEditorDocumentHandleImpl(
+    const handle = new NativeEditorDocumentHandleImpl(
         NATIVE_EDITOR_DOCUMENT_HANDLE_TOKEN,
         value.editorId,
         new NativeEditorDocumentBridge(value.editorId),
         documentDescriptor,
-        roomDocumentId
+        roomDocumentId,
+        extensions
     );
+
+    try {
+        extensions?.mountDocument?.(handle, documentDescriptor, extensions.ordered, roomDocumentId !== null);
+    } catch (error) {
+        handle.destroy();
+        throw error;
+    }
+
+    return handle;
 }

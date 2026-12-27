@@ -1,11 +1,14 @@
+export { defineExtension } from './EditorExtension';
+export type * from './extensions';
+
 export {
     useRichTextEditor,
     type RichTextEditorInstance,
     type UseRichTextEditorOptions,
 } from './useRichTextEditor';
 
+export { RichTextEditor, NativeRichTextEditor } from './RichTextEditor';
 export {
-    RichTextEditor,
     type RichTextEditorBaseProps,
     type RichTextEditorProps,
     type RichTextEditorRef,
@@ -24,7 +27,6 @@ export {
     type LinkRequestContext,
     type ImageRequestContext,
     type TextColorRequestContext,
-    NativeRichTextEditor,
     type NativeRichTextEditorProps,
     type NativeRichTextEditorRef,
     type NativeRichTextEditorCaretRect,

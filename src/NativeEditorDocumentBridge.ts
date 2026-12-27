@@ -1,3 +1,6 @@
+import type { EditorTransactionCommand, EditorTransactionOptions } from './EditorTransaction';
+import type { DocumentExtensionBinding } from './extensionDocument';
+import { runCleanups } from './runCleanups';
 import {
     requireMarkdownFlavor,
     requireMarkdownSource,
@@ -111,8 +114,13 @@ export class NativeEditorDocumentBridge {
 
     private _destroyed = false;
 
+    private readonly _destroyListeners = new Set<() => void>();
+
     /** @internal Reset intent waiting for the interactive view handoff. */
     _pendingViewReset: { json: string } | null = null;
+
+    /** @internal Present only while document extensions are bound. */
+    _extensionBinding?: DocumentExtensionBinding;
 
     private _nextRequestId = 0n;
 
@@ -154,6 +162,21 @@ export class NativeEditorDocumentBridge {
         }
 
         return unwrapNativeEditorV2Result(raw, normalizeValue);
+    }
+
+    private callMutation<T extends NativeEditorCommitInfo | NativeEditorMutationOutcome | boolean>(
+        invoke: () => unknown,
+        normalizeValue: (value: unknown) => T | null
+    ): T {
+        const result = this.callV2(invoke, normalizeValue);
+
+        if (result === true) {
+            this._extensionBinding?.scheduleChange();
+        } else if (typeof result === 'object' && 'changed' in result && result.changed) {
+            this._extensionBinding?.scheduleChange(result.documentRevision);
+        }
+
+        return result;
     }
 
     private nextRequestId(): string {
@@ -227,6 +250,20 @@ export class NativeEditorDocumentBridge {
 
         this._transportSubscriptions.clear();
         this._errorListeners.clear();
+
+        try {
+            runCleanups(this._destroyListeners);
+        } finally {
+            this._destroyListeners.clear();
+        }
+    }
+
+    /** @internal Release a view binding if its document dies first. */
+    _addDestroyListener(listener: () => void): () => void {
+        this.assertAlive();
+        this._destroyListeners.add(listener);
+
+        return () => this._destroyListeners.delete(listener);
     }
 
     /** Subscribe to autonomous native failures; returns the unsubscribe. */
@@ -400,7 +437,7 @@ export class NativeEditorDocumentBridge {
         const payload = replacementPayload(request);
         const requestJson = this.buildEnvelopeJson(payload);
 
-        const result = this.callV2(
+        const result = this.callMutation(
             () => invokeNativeEditorV2('editorV2ReplaceDocument', this._editorId, requestJson),
             normalizeNativeEditorV2CommitValue
         );
@@ -418,7 +455,7 @@ export class NativeEditorDocumentBridge {
             request.baseDocumentRevision
         );
 
-        return this.callV2(
+        return this.callMutation(
             () => invokeNativeEditorV2('editorV2ApplyInput', this._editorId, requestJson),
             normalizeNativeEditorV2MutationOutcomeValue
         );
@@ -432,10 +469,20 @@ export class NativeEditorDocumentBridge {
             request.baseDocumentRevision
         );
 
-        return this.callV2(
+        return this.callMutation(
             () => invokeNativeEditorV2('editorV2ApplyCommand', this._editorId, requestJson),
             normalizeNativeEditorV2MutationOutcomeValue
         );
+    }
+
+    /** Plan every step against the preceding result and publish one atomic change. */
+    applyTransaction(request: EditorTransactionOptions & {
+        baseDocumentRevision: string;
+        commands: readonly EditorTransactionCommand[];
+    }): NativeEditorMutationOutcome {
+        const { baseDocumentRevision, commands, history } = request;
+
+        return this.applyCommand({ baseDocumentRevision, command: { type: 'batch', commands, history } });
     }
 
     applyLocalApi(request: NativeEditorLocalApiRequest): NativeEditorMutationOutcome {
@@ -443,7 +490,7 @@ export class NativeEditorDocumentBridge {
         const payload = replacementPayload(request);
         const requestJson = this.buildEnvelopeJson(payload, request.baseDocumentRevision);
 
-        const result = this.callV2(
+        const result = this.callMutation(
             () => invokeNativeEditorV2('editorV2ApplyLocalApi', this._editorId, requestJson),
             normalizeNativeEditorV2MutationOutcomeValue
         );
@@ -471,7 +518,7 @@ export class NativeEditorDocumentBridge {
         this.assertAlive();
         const requestJson = this.buildEnvelopeJson({});
 
-        return this.callV2(
+        return this.callMutation(
             () => invokeNativeEditorV2('editorV2Undo', this._editorId, requestJson),
             normalizeNativeEditorV2ChangedValue
         );
@@ -481,7 +528,7 @@ export class NativeEditorDocumentBridge {
         this.assertAlive();
         const requestJson = this.buildEnvelopeJson({});
 
-        return this.callV2(
+        return this.callMutation(
             () => invokeNativeEditorV2('editorV2Redo', this._editorId, requestJson),
             normalizeNativeEditorV2ChangedValue
         );
@@ -501,7 +548,7 @@ export class NativeEditorDocumentBridge {
         this.assertAlive();
         const bytes = requireV2Bytes(encodedState, 'snapshot encodedState');
 
-        return this.callV2(
+        return this.callMutation(
             () =>
                 invokeNativeEditorV2(
                     'editorV2SnapshotRestore',

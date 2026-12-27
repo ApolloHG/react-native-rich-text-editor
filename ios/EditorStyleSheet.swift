@@ -3,15 +3,17 @@ import UIKit
 struct EditorStyleSheet {
     let styles: [String: [String: Any]]
     let rules: [Rule]
+    private let markStyles: [String: [String: Any]]
 
     struct Rule {
         let path: [String]
         let style: [String: Any]
     }
 
-    init(styles: [String: [String: Any]], rules: [Rule] = []) {
+    init(styles: [String: [String: Any]], rules: [Rule] = [], marks: [String: [String: Any]] = [:]) {
         self.styles = styles
         self.rules = rules
+        markStyles = marks
     }
 
     static func decodeRules(_ value: Any?) -> [Rule] {
@@ -62,6 +64,7 @@ struct EditorStyleSheet {
     func hasInlineFontRule(_ marks: [Any], ancestors: [String]) -> Bool {
         marks.contains { mark in
             guard let rawName = (mark as? String) ?? (mark as? [String: Any])?["type"] as? String else { return false }
+            if markStyles[rawName]?["fontFamily"] is String { return true }
             let name = Self.element(rawName)
             return Self.inlineMarkNames.contains(name)
                 && matchingRules(name, ancestors: ancestors).contains { $0.style["fontFamily"] is String }
@@ -169,11 +172,12 @@ struct EditorStyleSheet {
     func inlineAttributes(_ marks: [Any], base: [NSAttributedString.Key: Any], scale: CGFloat = 1, ancestors: [String] = []) -> [NSAttributedString.Key: Any] {
         var attributes = base
         var byName: [String: [String: Any]] = [:]
+        var activeStyles: [String: [String: Any]] = [:]
         for mark in marks {
-            if let name = mark as? String { byName[Self.element(name)] = [:] }
-            if let object = mark as? [String: Any], let name = object["type"] as? String {
-                byName[Self.element(name)] = object
-            }
+            let object = mark as? [String: Any]
+            guard let name = (mark as? String) ?? object?["type"] as? String else { continue }
+            byName[Self.element(name)] = object ?? [:]
+            if let style = markStyles[name] { activeStyles[name] = style }
         }
         for name in Self.inlineMarkNames where byName[name] != nil {
             var values: [String: Any] = [:]
@@ -192,6 +196,10 @@ struct EditorStyleSheet {
             if name == "link", let href = byName[name]?["href"] as? String {
                 attributes[RenderBridgeAttributes.linkHref] = href
             }
+        }
+        // Match JavaScript and Android's UTF-16 ordering, independent of document mark order.
+        for (_, style) in activeStyles.sorted(by: { $0.key.utf16.lexicographicallyPrecedes($1.key.utf16) }) {
+            Self.applyText(style, to: &attributes, scale: scale)
         }
         return attributes
     }
@@ -212,7 +220,13 @@ struct EditorStyleSheet {
             descriptor = descriptor.addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: EditorTheme.fontWeight(from: weight)]])
         }
         if let resolved = descriptor.withSymbolicTraits(traits) { fallback = UIFont(descriptor: resolved, size: fallback.pointSize) }
-        attributes[.font] = ViewerFontEnvironment.shared.resolveFont(style: EditorTextStyle(dictionary: values), fallback: fallback, fontScale: scale, semanticGeneration: "editor-stylesheet")
+        attributes[.font] = ViewerFontEnvironment.shared.resolveFont(
+            style: EditorTextStyle(dictionary: values),
+            fallback: fallback,
+            fontScale: scale,
+            additionalTraits: traits.intersection([.traitBold, .traitItalic]),
+            semanticGeneration: "editor-stylesheet"
+        )
         if let color = EditorTheme.color(from: values["color"]) { attributes[.foregroundColor] = color }
         if let color = EditorTheme.color(from: values["backgroundColor"]) { attributes[.backgroundColor] = color }
         if let spacing = EditorTheme.cgFloat(values["letterSpacing"]) { attributes[.kern] = spacing * scale }

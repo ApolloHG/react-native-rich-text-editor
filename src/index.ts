@@ -2,9 +2,8 @@ export type { TextAlign } from './TextAlignment';
 
 export * from './editor';
 
+export { TableToolbar, type TableToolbarProps } from './TableToolbar';
 export {
-    TableToolbar,
-    type TableToolbarProps,
     TABLE_TOOLBAR_ACTIONS,
     useTableToolbar,
     type TableToolbarAction,
@@ -12,10 +11,12 @@ export {
     type TableToolbarIdentity,
     type TableToolbarOptions,
     type TableToolbarState,
+} from './useTableToolbar';
+export {
     placeTableToolbar,
-    type TableToolbarRect,
-    type TableToolbarSize,
-} from './NativeRichTextEditor';
+    type Rect as TableToolbarRect,
+    type Size as TableToolbarSize,
+} from './TableToolbarPlacement';
 
 export type {
     ExternalTextCompositionEndCause,

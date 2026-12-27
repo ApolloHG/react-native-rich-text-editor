@@ -1,4 +1,6 @@
 import type { TextAlign } from './TextAlignment';
+import type { EditorExtensions } from './EditorExtension';
+import type { EditorBehaviorRule } from './EditorTransaction';
 import type { SerializedEditorMentionTheme } from './EditorMentionThemeNormalization';
 import type { HEADING_LEVELS } from './schemaPresets';
 import { type SchemaDefinition } from './schemas';
@@ -391,6 +393,8 @@ export type InputRules =
  */
 export interface NativeEditorCreateConfig {
     initialization: NativeEditorInitialization;
+    /** Composed once per handle. Each bound editor creates its own extension state. */
+    extensions?: EditorExtensions;
     /** Node and mark types this document admits. Defaults to `defaultSchema`. */
     schema?: SchemaDefinition;
     /** Yjs fragment the document lives in. Defaults to `'prosemirror'`. */
@@ -407,6 +411,8 @@ export interface NativeEditorCreateConfig {
         autoLink?: boolean;
         /** Local typing shortcuts applied after input filtering. Omit to disable them. */
         inputRules?: InputRules;
+        /** Local input and command interceptors, evaluated before extension rules. */
+        behaviorRules?: readonly EditorBehaviorRule[];
         /** Whether `data:` image sources are admitted. Defaults to false. */
         allowBase64Images?: boolean;
     };

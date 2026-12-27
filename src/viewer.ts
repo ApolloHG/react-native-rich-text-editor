@@ -1,3 +1,5 @@
+export type * from './extensions';
+
 export {
     RichTextViewer,
     type RichTextViewerProps,

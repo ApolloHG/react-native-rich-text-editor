@@ -1,10 +1,12 @@
 import {
     invalidV2JsonValue,
+    normalizeV2JsonValue,
     ownV2JsonDataValue,
     utf8V2JsonByteLength,
     v2JsonArrayLength,
 } from './NativeEditorCreateJson';
 import {
+    emptyV2CreateRecord,
     isV2CreateRecord,
     normalizeV2CreateRecord,
     V2_CREATE_ENVELOPE_MAX_BYTES,
@@ -13,8 +15,10 @@ import {
 import { nativeEditorV2U32 } from './NativeEditorResultNormalization';
 import { HARD_EDITOR_RESOURCE_LIMITS } from './ResourceLimits';
 import { HEADING_LEVELS } from './schemaPresets';
+import type { InputRule } from './NativeEditorTypes';
+import type { EditorBehaviorRule } from './EditorTransaction';
 
-const MAX_INPUT_RULES = 32;
+export const MAX_INPUT_RULES = 32;
 const MAX_PATTERN_BYTES = 1_024;
 const MAX_DELIMITER_BYTES = 64;
 const MAX_ORDERED_LIST_START = V2_CREATE_MAX_U32 - HARD_EDITOR_RESOURCE_LIMITS.maxDocumentNodes;
@@ -156,20 +160,13 @@ function normalizeRule(value: unknown, label: string): Record<string, unknown> {
     return rule;
 }
 
-export function normalizeInputRules(value: unknown): Record<string, unknown> {
-    const config = normalizeV2CreateRecord(value, INPUT_RULES_KEYS, INPUT_RULES_LABEL);
-    const { preset, rules } = config;
-
-    if (preset !== undefined && preset !== 'markdown') {
-        invalidV2JsonValue(`${INPUT_RULES_LABEL}.preset`);
-    }
-
-    if (rules === undefined && preset !== undefined) {
-        return config;
-    }
-
-    const label = `${INPUT_RULES_LABEL}.rules`;
-
+function appendRules(
+    normalized: unknown[],
+    rules: unknown,
+    allowEmpty: boolean,
+    label = `${INPUT_RULES_LABEL}.rules`,
+    normalize: (rule: unknown, label: string) => unknown = normalizeRule
+): void {
     if (!Array.isArray(rules)) {
         invalidV2JsonValue(label);
     }
@@ -177,22 +174,71 @@ export function normalizeInputRules(value: unknown): Record<string, unknown> {
     const length = v2JsonArrayLength(rules, label);
 
     if (
-        (length === 0 && preset === undefined) ||
-        length > MAX_INPUT_RULES ||
+        (!allowEmpty && length === 0) ||
+        length + normalized.length > MAX_INPUT_RULES ||
         Reflect.ownKeys(rules).length !== length + 1
     ) {
         invalidV2JsonValue(label);
     }
 
+    for (let index = 0; index < length; index += 1) {
+        const ruleLabel = `${label}[${normalized.length}]`;
+        normalized[normalized.length] = normalize(ownV2JsonDataValue(rules, index, ruleLabel), ruleLabel);
+    }
+}
+
+export function normalizeBehaviorRules(
+    value: unknown,
+    contributions: readonly (readonly EditorBehaviorRule[] | undefined)[] = []
+): unknown[] | undefined {
+    const rules: unknown[] = [];
+    Object.setPrototypeOf(rules, null);
+    const traversal = { seen: new WeakSet<object>(), work: 0, expandSharedValues: true };
+
+    for (const source of [ value, ...contributions ]) {
+        if (source !== undefined) {
+            appendRules(rules, source, true, 'policy.behaviorRules', (rule, label) =>
+                normalizeV2JsonValue(rule, label, traversal));
+        }
+    }
+
+    return rules.length ? rules : undefined;
+}
+
+export function normalizeInputRules(
+    value: unknown,
+    contributions: readonly (readonly InputRule[] | undefined)[] = []
+): Record<string, unknown> | undefined {
+    if (value === undefined && contributions.length === 0) {
+        return undefined;
+    }
+
+    const config = value === undefined
+        ? emptyV2CreateRecord()
+        : normalizeV2CreateRecord(value, INPUT_RULES_KEYS, INPUT_RULES_LABEL);
+
+    const { preset, rules } = config;
+
+    if (preset !== undefined && preset !== 'markdown') {
+        invalidV2JsonValue(`${INPUT_RULES_LABEL}.preset`);
+    }
+
     const normalized: unknown[] = [];
     Object.setPrototypeOf(normalized, null);
 
-    for (let index = 0; index < length; index += 1) {
-        const ruleLabel = `${label}[${index}]`;
-        normalized[index] = normalizeRule(ownV2JsonDataValue(rules, index, ruleLabel), ruleLabel);
+    if (value !== undefined && (rules !== undefined || preset === undefined)) {
+        appendRules(normalized, rules, preset !== undefined);
     }
 
-    config.rules = normalized;
+    for (const contribution of contributions) {
+        if (contribution !== undefined) {
+            appendRules(normalized, contribution, true);
+        }
+    }
 
-    return config;
+    if (normalized.length || rules !== undefined) {
+        config.rules = normalized;
+    }
+
+    return value === undefined && !normalized.length ? undefined : config;
 }

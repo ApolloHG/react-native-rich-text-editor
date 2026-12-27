@@ -994,7 +994,7 @@ validate_packed_package_root() {
   ruby -rjson -e '
     root = ARGV.fetch(0)
     entries = JSON.parse(File.read(File.join(root, "package.json"))).fetch("exports")
-    %w[. ./viewer ./editor ./document ./schemas].each do |entry|
+    %w[. ./viewer ./editor ./document ./schemas ./extensions].each do |entry|
       %w[types react-native default].each do |condition|
         target = entries.fetch(entry).fetch(condition)
         abort "Missing npm export #{entry} (#{condition}): #{target}" unless File.size?(File.join(root, target))

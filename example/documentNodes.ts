@@ -1,8 +1,4 @@
-import type {
-    DocumentJSON,
-    NodeSpec,
-    SchemaDefinition,
-} from '@apollohg/react-native-rich-text-editor';
+import type { DocumentJSON } from '@apollohg/react-native-rich-text-editor';
 
 export type MarkJSON = { type: string; attrs?: Record<string, unknown> };
 
@@ -33,20 +29,6 @@ export const STATUS_STATES = [
 ] as const;
 
 export type StatusEntry = (typeof STATUS_STATES)[number];
-
-export function statusNodeSpec(): NodeSpec {
-    return {
-        name: STATUS_NODE_NAME,
-        content: 'text*',
-        group: 'inline',
-        role: 'inline',
-        attrs: { state: { default: STATUS_STATES[0].state } },
-    };
-}
-
-export function withStatusSchema(schema: SchemaDefinition): SchemaDefinition {
-    return { ...schema, nodes: [ ...schema.nodes, statusNodeSpec() ] };
-}
 
 export function nextStatus(currentState: unknown): StatusEntry {
     const currentIndex = STATUS_STATES.findIndex(entry => entry.state === currentState);

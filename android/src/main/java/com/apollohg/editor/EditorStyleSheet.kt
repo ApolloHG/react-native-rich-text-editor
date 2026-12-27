@@ -85,7 +85,8 @@ private class ResolvedElementStyle(val style: EditorElementStyle?)
 
 class EditorStyleSheet private constructor(
     val styles: Map<String, EditorElementStyle>,
-    private val rules: List<EditorStyleRule> = emptyList()
+    private val rules: List<EditorStyleRule>,
+    private val markStyles: Map<String, EditorTextStyle>
 ) {
     private val resolvedTexts = ConcurrentHashMap<EditorStyleQuery, EditorTextStyle>()
     private val resolvedElements = ConcurrentHashMap<EditorStyleQuery, ResolvedElementStyle>()
@@ -94,6 +95,9 @@ class EditorStyleSheet private constructor(
     internal fun shapingDigest(): String = buildString {
         styles.toSortedMap().forEach { (name, style) ->
             append(name).append('=').append(style).append(';')
+        }
+        markStyles.forEach { (name, style) ->
+            append(MARKS_THEME_KEY).append('.').append(name).append('=').append(style).append(';')
         }
         rules.forEach { rule ->
             append(rule.path.joinToString(">"))
@@ -158,14 +162,24 @@ class EditorStyleSheet private constructor(
                 result.mergedWith(EditorTextStyle.fromJson(it.style)?.copy(backgroundColor = null))
         }
         result = result.mergedWith(inlineNodeText)
+        return if (marks.isEmpty()) result else resolveMarkedText(result, ancestors + name, marks)
+    }
+
+    internal fun resolveMarkedText(
+        base: EditorTextStyle,
+        ancestors: List<String>,
+        marks: List<String>
+    ): EditorTextStyle {
+        var result = base
         val active = marks.map(::canonicalMark).toSet()
-        STYLED_INLINE_MARKS.filter {
-            it in active
-        }.forEach {
-            result = result.mergedWith(semanticText(it)).mergedWith(this[it]?.text)
-            matchingRules(it, ancestors + name).forEach { rule ->
-                result = result.mergedWith(EditorTextStyle.fromJson(rule.style))
+        for (name in STYLED_INLINE_MARKS) {
+            if (name in active) {
+                result = result.mergedWith(semanticText(name))
+                    .mergedWith(resolveElement(name, ancestors)?.text)
             }
+        }
+        for ((name, style) in markStyles) {
+            if (name in marks) result = result.mergedWith(style)
         }
         return result
     }
@@ -213,30 +227,27 @@ class EditorStyleSheet private constructor(
     }
 
     companion object {
+        private fun JSONObject.styleMap(key: String): JSONObject? {
+            if (!has(key)) return JSONObject()
+            val values = optJSONObject(key) ?: return null
+            return values.takeIf { map ->
+                map.keys().asSequence().all { map.optJSONObject(it) != null }
+            }
+        }
+
         internal fun decodeTheme(root: JSONObject): EditorTheme? {
-            if ((root.opt("version") as? Number)?.toDouble() != 1.0 ||
-                (root.has(STYLES_THEME_KEY) && root.optJSONObject(STYLES_THEME_KEY) == null) ||
-                (
-                    root.has(INLINE_NODES_THEME_KEY) &&
-                        root.optJSONObject(INLINE_NODES_THEME_KEY) == null
-                    )
-            ) {
-                return null
-            }
-            val values = root.optJSONObject(STYLES_THEME_KEY) ?: JSONObject()
-            if (values.keys().asSequence().any { values.optJSONObject(it) == null }) return null
-            val inlineNodeValues = root.optJSONObject(INLINE_NODES_THEME_KEY) ?: JSONObject()
-            if (inlineNodeValues.keys().asSequence().any {
-                    inlineNodeValues.optJSONObject(it) == null
-                }
-            ) {
-                return null
-            }
+            if ((root.opt("version") as? Number)?.toDouble() != 1.0) return null
+            val values = root.styleMap(STYLES_THEME_KEY) ?: return null
+            val inlineNodeValues = root.styleMap(INLINE_NODES_THEME_KEY) ?: return null
+            val markValues = root.styleMap(MARKS_THEME_KEY) ?: return null
             val sheet = EditorStyleSheet(
                 values.keys().asSequence().associateWith { name ->
                     decodeElement(values.getJSONObject(name), defaultBox(name))
                 },
-                decodeRules(root)
+                decodeRules(root),
+                markValues.keys().asSequence().sorted().associateWith { name ->
+                    requireNotNull(EditorTextStyle.fromJson(markValues.getJSONObject(name)))
+                }
             )
             val content = sheet.box("content").outerInset
             val marker = sheet["listMarker"]
@@ -364,6 +375,7 @@ class EditorStyleSheet private constructor(
 
 private const val STYLES_THEME_KEY = "styles"
 private const val INLINE_NODES_THEME_KEY = "inlineNodes"
+private const val MARKS_THEME_KEY = "marks"
 
 private val STYLE_NAMES = setOf(
     "content", "text", "paragraph", "h1", "h2", "h3", "h4", "h5", "h6",
@@ -372,7 +384,7 @@ private val STYLE_NAMES = setOf(
     "inlineCode", "bold", "italic", "underline", "strike", HIGHLIGHT_MARK, "mention", "placeholder"
 )
 
-internal val STYLED_INLINE_MARKS =
+private val STYLED_INLINE_MARKS =
     listOf("inlineCode", "bold", "italic", "link", "underline", "strike", HIGHLIGHT_MARK)
 
 private fun EditorElementStyle.overlaidWith(
@@ -490,7 +502,7 @@ internal fun canonicalElement(name: String): String = when (name) {
     else -> name
 }
 
-internal fun canonicalMark(name: String): String = when (name) {
+private fun canonicalMark(name: String): String = when (name) {
     "code" -> "inlineCode"
     "strong" -> "bold"
     "em" -> "italic"
@@ -498,7 +510,7 @@ internal fun canonicalMark(name: String): String = when (name) {
     else -> name
 }
 
-internal fun semanticText(name: String): EditorTextStyle = when (name) {
+private fun semanticText(name: String): EditorTextStyle = when (name) {
     "h1", "h2", "h3", "h4", "h5", "h6" -> EditorTextStyle.defaultHeadingStyles.getValue(name)
 
     "codeBlock" -> EditorTextStyle(fontFamily = "monospace")

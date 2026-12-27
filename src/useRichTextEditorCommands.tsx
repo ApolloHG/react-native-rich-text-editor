@@ -1,5 +1,6 @@
 import type { TextAlign } from './TextAlignment';
-import { useCallback, useImperativeHandle, useMemo, useRef } from 'react';
+import { useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react';
+import type { EditorExtensionRuntime } from './useEditorExtensions';
 import { type AtomAttrsUpdate } from './atoms';
 import { AtomUpdateAttrsError, type AtomInstance } from './atomInstances';
 import { InlineNodeUpdateError, type EditorNodeUpdateError } from './nodeUpdateErrors';
@@ -17,6 +18,7 @@ import {
     type DocumentJSON,
     type MarkdownImportOptions,
     type NativeEditorCommandRequest,
+    type NativeEditorMutationOutcome,
 } from './NativeEditorBridge';
 import { type EditorToolbarHeadingLevel } from './EditorToolbar';
 import { buildImageFragmentJson, type ImageNodeAttributes } from './schemas';
@@ -27,7 +29,7 @@ import {
 } from './ExternalTextComposition';
 import { type useRichTextEditorState } from './useRichTextEditorState';
 import { type useRichTextEditorUpdates } from './useRichTextEditorUpdates';
-import { parseCaretRectJson } from './RichTextEditorSerialization';
+import { parseCaretRectJson, publicSelection } from './RichTextEditorSerialization';
 import { type RichTextEditorRef, type RichTextEditorCaretRect } from './RichTextEditorTypes';
 import { activeTextColor, SET_TEXT_COLOR_COMMAND } from './TextColor';
 import { canonicalEditorColor } from './EditorStyleSheetNormalization';
@@ -36,6 +38,8 @@ import { requireMarkdownFlavor, requireMarkdownSource } from './MarkdownOptions'
 
 const MUTATION_REJECTED_MESSAGE = 'NativeRichTextEditor: mutation rejected while editable is false';
 const ENGINE_NOT_READY_MESSAGE = 'NativeRichTextEditor: the editor document is not ready';
+
+const TRANSACTION_NOT_APPLICABLE_MESSAGE = 'The transaction does not apply to the current document and selection';
 
 const TABLE_COMMAND_NOT_APPLICABLE_MESSAGE =
     'NativeRichTextEditor: the table command does not apply to the current document and selection';
@@ -60,6 +64,7 @@ export function useRichTextEditorCommands(
         | 'document'
         | 'nativeViewRef'
         | 'activeStateRef'
+        | 'isFocusedRef'
         | 'documentDescriptor'
         | 'onRequestLinkRef'
         | 'selectionRef'
@@ -71,7 +76,8 @@ export function useRichTextEditorCommands(
         Pick<
             ReturnType<typeof useRichTextEditorUpdates>,
             'refreshAtomsFromUpdate' | 'afterLocalEngineMutation' | 'pushEngineUpdateToView'
-        >
+        >,
+    extensions?: EditorExtensionRuntime
 ) {
     const {
         editable,
@@ -86,6 +92,7 @@ export function useRichTextEditorCommands(
         pushEngineUpdateToView,
         nativeViewRef,
         activeStateRef,
+        isFocusedRef,
         documentDescriptor,
         onRequestLinkRef,
         selectionRef,
@@ -354,47 +361,11 @@ export function useRichTextEditorCommands(
     );
 
     const runEngineMutation = useCallback(
-        (invoke: (baseDocumentRevision: string) => unknown) => {
-            if (!isCurrentStateBinding()) {
-                return;
-            }
-
-            rejectWhenNotEditable();
-
-            const baseRevision = latestRevisionRef.current;
-
-            if (baseRevision == null) {
-                // Engine not ready (room awaiting the server document).
-                return;
-            }
-
-            try {
-                invoke(baseRevision);
-            } catch (error) {
-                if (isRevisionMismatchError(error)) {
-                    // Refresh from the engine; NEVER retry against guessed
-                    // positions (native adapter parity).
-                    document.refresh();
-
-                    return;
-                }
-
-                throw error;
-            }
-
-            afterLocalEngineMutation();
-        },
-        [ afterLocalEngineMutation,
-            document,
-            isCurrentStateBinding,
-            latestRevisionRef,
-            rejectWhenNotEditable ]
-    );
-
-    const runTableCommand = useCallback(
-        async(command: TableCommand): Promise<void> => { // eslint-disable-line @typescript-eslint/require-await -- Preserve promise rejection for validation errors.
-            const request = normalizeTableCommand(command);
-
+        (
+            invoke: (revision: string) => NativeEditorMutationOutcome,
+            rejectionMessage?: string,
+            revision?: string
+        ) => {
             if (!isCurrentStateBinding()) {
                 return;
             }
@@ -404,32 +375,38 @@ export function useRichTextEditorCommands(
             }
 
             rejectWhenNotEditable();
-            const baseDocumentRevision = latestRevisionRef.current;
+            const baseDocumentRevision = revision ?? latestRevisionRef.current;
 
             if (baseDocumentRevision == null) {
-                throw localOperationError('ENGINE_NOT_READY', ENGINE_NOT_READY_MESSAGE);
+                if (rejectionMessage) {
+                    throw localOperationError('ENGINE_NOT_READY', ENGINE_NOT_READY_MESSAGE);
+                }
+
+                return;
             }
 
             let outcome;
 
             try {
-                outcome =
-                    request.kind === 'selection'
-                        ? bridge.setSelection({ baseDocumentRevision, selection: request.selection })
-                        : bridge.applyCommand({ baseDocumentRevision, command: request.command });
+                outcome = invoke(baseDocumentRevision);
             } catch (error) {
                 if (isRevisionMismatchError(error)) {
                     document.refresh();
+
+                    if (!rejectionMessage) {
+                        return;
+                    }
                 }
 
                 throw error;
             }
 
             if (outcome.type === 'notApplicable') {
-                throw localOperationError(
-                    COMMAND_NOT_APPLICABLE_ERROR_CODE,
-                    TABLE_COMMAND_NOT_APPLICABLE_MESSAGE
-                );
+                if (rejectionMessage) {
+                    throw localOperationError(COMMAND_NOT_APPLICABLE_ERROR_CODE, rejectionMessage);
+                }
+
+                return;
             }
 
             if (outcome.type !== 'transaction') {
@@ -446,13 +423,27 @@ export function useRichTextEditorCommands(
             document.refresh();
         },
         [ afterLocalEngineMutation,
-            bridge,
             document,
             documentHandle,
             isCurrentStateBinding,
             latestRevisionRef,
             pushEngineUpdateToView,
             rejectWhenNotEditable ]
+    );
+
+    const runTableCommand = useCallback(
+        async(command: TableCommand): Promise<void> => { // eslint-disable-line @typescript-eslint/require-await -- Preserve promise rejection for validation errors.
+            const request = normalizeTableCommand(command);
+
+            runEngineMutation(
+                baseDocumentRevision =>
+                    request.kind === 'selection'
+                        ? bridge.setSelection({ baseDocumentRevision, selection: request.selection })
+                        : bridge.applyCommand({ baseDocumentRevision, command: request.command }),
+                TABLE_COMMAND_NOT_APPLICABLE_MESSAGE
+            );
+        },
+        [ bridge, runEngineMutation ]
     );
 
     const applyEngineCommand = useCallback(
@@ -648,6 +639,21 @@ export function useRichTextEditorCommands(
 
     const editorHandle = useMemo(
         (): RichTextEditorRef => ({
+            extension(definition) {
+                if (!extensions) {
+                    throw new Error(`Extension '${definition.name}' is not installed in this editor.`);
+                }
+
+                return extensions.get(definition);
+            },
+            transaction(commands, options) {
+                runEngineMutation(
+                    baseDocumentRevision =>
+                        bridge.applyTransaction({ baseDocumentRevision, commands, history: options?.history }),
+                    TRANSACTION_NOT_APPLICABLE_MESSAGE,
+                    options?.baseDocumentRevision
+                );
+            },
             focus() {
                 if (isCurrentStateBinding()) {
                     nativeViewRef.current?.focus?.();
@@ -722,7 +728,10 @@ export function useRichTextEditorCommands(
             runTableCommand,
             updateInlineNode,
         }),
-        [ commandToggleMark,
+        [ extensions,
+            bridge,
+            runEngineMutation,
+            commandToggleMark,
             commandSetMark,
             commandUnsetMark,
             commandSetTextColor,
@@ -766,6 +775,25 @@ export function useRichTextEditorCommands(
     const editorHandleRef = useRef(editorHandle);
 
     editorHandleRef.current = editorHandle;
+
+    useLayoutEffect(() => {
+        if (extensions && document.isReady && !documentHandle.isDestroyed) {
+            return extensions.mount(editorHandleRef.current, documentDescriptor, () => ({
+                documentRevision: latestRevisionRef.current,
+                selection: publicSelection(selectionRef.current),
+                activeState: activeStateRef.current,
+                isFocused: isFocusedRef.current,
+                editable: editableRef.current,
+            }));
+        }
+    }, [ extensions,
+        document.isReady,
+        documentHandle,
+        documentDescriptor,
+        latestRevisionRef,
+        selectionRef,
+        activeStateRef,
+        isFocusedRef ]);
 
     useImperativeHandle(ref, () => editorHandle, [ editorHandle ]);
 

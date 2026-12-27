@@ -35,6 +35,11 @@
             "react-native": "./src/document.ts",
             "default": "./dist/document.js"
         },
+        "./extensions": {
+            "types": "./dist/extensions.d.ts",
+            "react-native": "./src/extensions.ts",
+            "default": "./dist/extensions.js"
+        },
         "./editor": {
             "types": "./dist/editor.d.ts",
             "react-native": "./src/editor.ts",

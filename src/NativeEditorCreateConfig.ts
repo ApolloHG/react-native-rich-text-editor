@@ -1,4 +1,5 @@
 import {
+    defaultSchema,
     resolveDocumentDescriptor,
     type ResolvedDocumentSchema,
     type SchemaDefinition,
@@ -33,12 +34,25 @@ import {
     serializeV2CreateEnvelope,
 } from './NativeEditorCreateJson';
 import { type NativeEditorCreateConfig } from './NativeEditorTypes';
-import { normalizeInputRules } from './InputRuleNormalization';
+import { normalizeBehaviorRules, normalizeInputRules } from './InputRuleNormalization';
+import type { ResolvedExtensions } from './extensionResolution';
+import { resolveExtensions } from './extensionRegistry';
+import type { EditorExtensions } from './EditorExtension';
 import { resolveMarkdownFlavor } from './MarkdownOptions';
 import { requireV2Bytes, invalidV2RequestError } from './NativeEditorResultNormalization';
 
-export function normalizeV2CreatePolicy(value: unknown): Record<string, unknown> {
-    const policy = normalizeV2CreateRecord(value, V2_CREATE_POLICY_KEYS, 'policy');
+export function normalizeV2CreatePolicy(
+    value: unknown,
+    extensions?: ResolvedExtensions
+): Record<string, unknown> | undefined {
+    if (value === undefined && !extensions) {
+        return undefined;
+    }
+
+    const policy = value === undefined
+        ? emptyV2CreateRecord()
+        : normalizeV2CreateRecord(value, V2_CREATE_POLICY_KEYS, 'policy');
+
     const maxLength = ownV2CreateValue(policy, 'maxLength');
 
     if (
@@ -65,11 +79,27 @@ export function normalizeV2CreatePolicy(value: unknown): Record<string, unknown>
         invalidV2JsonValue('policy.inputFilter');
     }
 
-    if (policy.inputRules !== undefined) {
-        policy.inputRules = normalizeInputRules(policy.inputRules);
+    const inputRules = normalizeInputRules(
+        policy.inputRules,
+        extensions?.ordered.map(extension => extension.config.inputRules)
+    );
+
+    if (inputRules) {
+        policy.inputRules = inputRules;
     }
 
-    return policy;
+    const behaviorRules = normalizeBehaviorRules(
+        policy.behaviorRules,
+        extensions?.ordered.map(extension => extension.config.behaviorRules)
+    );
+
+    if (behaviorRules) {
+        policy.behaviorRules = behaviorRules;
+    } else {
+        delete policy.behaviorRules;
+    }
+
+    return value === undefined && !inputRules && !behaviorRules ? undefined : policy;
 }
 
 export function normalizeV2SnapshotMetadata(value: unknown): Record<string, unknown> {
@@ -143,6 +173,7 @@ function copyV2InitialSelection(
 
 export function buildV2CreateRequestUnchecked(config: NativeEditorCreateConfig): {
     envelope: Record<string, unknown>;
+    extensions?: ResolvedExtensions;
     roomDocumentId: string | null;
     limits: NativeEditorCreateConfig['limits'];
     snapshotState: Uint8Array | null;
@@ -162,10 +193,6 @@ export function buildV2CreateRequestUnchecked(config: NativeEditorCreateConfig):
         seen: new WeakSet<object>(),
         work: 0,
     };
-
-    const policyValue = ownV2CreateValue(config, 'policy');
-
-    const policy = policyValue === undefined ? undefined : normalizeV2CreatePolicy(policyValue);
 
     const limitsValue = ownV2CreateValue(config, 'limits');
     let limits: Record<string, unknown> | undefined;
@@ -201,6 +228,35 @@ export function buildV2CreateRequestUnchecked(config: NativeEditorCreateConfig):
 
         envelope.schema = normalizeV2JsonValue(schema, 'schema', jsonTraversal);
     }
+
+    const entries = ownV2CreateValue(config, 'extensions') as EditorExtensions | undefined;
+    let extensions: ResolvedExtensions | undefined;
+
+    if (entries !== undefined) {
+        try {
+            extensions = resolveExtensions(
+                entries,
+                cloneAndFreezeDescriptorValue(envelope.schema as SchemaDefinition | undefined)
+            );
+        } catch (error) {
+            if (error instanceof Error) {
+                throw invalidV2CreateRequestError(error.message);
+            }
+
+            throw error;
+        }
+
+        if (extensions?.schema) {
+            // Projected types may reuse declarations. Expand them within the V2 work and byte limits.
+            envelope.schema = normalizeV2JsonValue(extensions.schema, 'schema', {
+                seen: new WeakSet(),
+                work: 0,
+                expandSharedValues: true,
+            });
+        }
+    }
+
+    const policy = normalizeV2CreatePolicy(ownV2CreateValue(config, 'policy'), extensions);
 
     const fragmentName = ownV2CreateValue(config, 'fragmentName');
 
@@ -341,6 +397,7 @@ export function buildV2CreateRequestUnchecked(config: NativeEditorCreateConfig):
 
     return {
         envelope,
+        extensions,
         roomDocumentId,
         limits,
         snapshotState,
@@ -437,6 +494,7 @@ export function cloneAndFreezeDocumentDescriptor(
 
 export function buildV2CreateRequest(config: NativeEditorCreateConfig): {
     configJson: string;
+    extensions?: ResolvedExtensions;
     roomDocumentId: string | null;
     snapshotState: Uint8Array | null;
     documentDescriptor: ResolvedDocumentSchema;
@@ -456,18 +514,23 @@ export function buildV2CreateRequest(config: NativeEditorCreateConfig): {
 
     validateV2CreateLimits(normalized.limits);
 
-    const documentDescriptor = cloneAndFreezeDocumentDescriptor(
-        resolveDocumentDescriptor(
-            normalized.envelope.schema as SchemaDefinition | undefined,
-            normalized.limits?.resource
-        )
+    const descriptor = resolveDocumentDescriptor(
+        normalized.envelope.schema as SchemaDefinition | undefined,
+        normalized.limits?.resource
     );
+
+    if (normalized.extensions && normalized.envelope.schema !== undefined && descriptor.schema === defaultSchema) {
+        throw invalidV2RequestError('Extensions produced an invalid document schema.');
+    }
+
+    const documentDescriptor = cloneAndFreezeDocumentDescriptor(descriptor);
 
     try {
         const configJson = serializeV2CreateEnvelope(normalized.envelope);
 
         return {
             configJson,
+            extensions: normalized.extensions,
             roomDocumentId: normalized.roomDocumentId,
             snapshotState: normalized.snapshotState,
             documentDescriptor,

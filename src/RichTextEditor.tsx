@@ -7,6 +7,7 @@ import type {
 import { invalidV2RequestError } from './NativeEditorResultNormalization';
 import { EDITOR_DOCUMENT } from './useRichTextEditor';
 import { useRichTextEditorState } from './useRichTextEditorState';
+import { useEditorExtensions } from './useEditorExtensions';
 import { useRichTextEditorUpdates } from './useRichTextEditorUpdates';
 import { useRichTextEditorCommands } from './useRichTextEditorCommands';
 import { useRichTextEditorEvents } from './useRichTextEditorEvents';
@@ -15,9 +16,10 @@ import { useRichTextEditorPresentation } from './useRichTextEditorPresentation';
 
 const BoundRichTextEditor = forwardRef<RichTextEditorRef, RichTextEditorDocumentProps>(
     (props, ref) => {
-        const state = useRichTextEditorState(props, ref);
+        const extensions = useEditorExtensions(props);
+        const state = useRichTextEditorState(extensions.props, ref);
         const updates = useRichTextEditorUpdates(state);
-        const commands = useRichTextEditorCommands({ ...state, ...updates });
+        const commands = useRichTextEditorCommands({ ...state, ...updates }, extensions.runtime);
         const events = useRichTextEditorEvents({ ...state, ...updates, ...commands });
 
         const mentions = useRichTextEditorMentions({

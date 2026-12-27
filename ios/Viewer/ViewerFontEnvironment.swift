@@ -133,11 +133,12 @@ public final class ViewerFontEnvironment: NSObject {
         style: EditorTextStyle?,
         fallback: UIFont,
         fontScale: CGFloat,
+        additionalTraits: UIFontDescriptor.SymbolicTraits = [],
         semanticGeneration: String
     ) -> UIFont {
-        guard let style else { return fallback }
+        guard let style else { return Self.applyingTraits(additionalTraits, to: fallback) }
         let size = style.fontSize.map { $0 * fontScale } ?? fallback.pointSize
-        var traits: UIFontDescriptor.SymbolicTraits = []
+        var traits = additionalTraits
         if EditorTheme.shouldApplyBoldTrait(style.fontWeight) { traits.insert(.traitBold) }
         if style.fontStyle == "italic" { traits.insert(.traitItalic) }
         return resolveFont(

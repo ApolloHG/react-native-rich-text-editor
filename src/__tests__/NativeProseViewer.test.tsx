@@ -12,21 +12,140 @@ jest.mock('../specs/PreparedProseViewerNativeComponent', () => {
 import type React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 
-import { NativeProseViewer } from '../NativeProseViewer';
+import { withMentionsSchema } from '../addons';
+import { defineExtension } from '../extensions';
+import { NativeProseViewer, RichTextViewer } from '../viewer';
 import { tiptapCompatibleSchema } from '../schemas';
 
+const highlighting = {
+    id: 'code-highlighting',
+    version: 1,
+    capability: 'code-highlighting',
+    options: { provider: 'syntect', theme: 'base16-ocean.dark' },
+} as const;
+
 describe('NativeProseViewer', () => {
+    it('composes extension presentation without mounting editor hooks and drops it on removal', () => {
+        const onPress = jest.fn();
+
+        const editorHooks = {
+            createStorage: jest.fn(() => ({ count: 0 })),
+            commands: jest.fn(() => ({ approve: jest.fn() })),
+            onCreate: jest.fn(),
+            onDestroy: jest.fn(),
+        };
+
+        const review = defineExtension({
+            name: 'review',
+            marks: { review: { inclusive: false } },
+            addons: [ createMentionsAddon({ trigger: '@', prefix: '@', onPress }) ],
+            theme: { marks: { review: { color: 'red', fontWeight: 600 } } },
+            inputRules: [
+                { kind: 'inline', open: '==', close: '==', action: { type: 'setMark', markType: 'review' } },
+            ],
+            ...editorHooks,
+        });
+
+        const emphasis = defineExtension({
+            name: 'emphasis',
+            priority: 200,
+            theme: { marks: { review: { color: 'blue', backgroundColor: 'yellow' } } },
+        });
+
+        const contentJSON = {
+            type: 'doc',
+            content: [ {
+                type: 'paragraph',
+                content: [
+                    { type: 'mention', attrs: { label: 'Alice' } },
+                    { type: 'text', text: ' please review', marks: [ { type: 'review' } ] },
+                ],
+            } ],
+        };
+
+        const props = {
+            contentJSON,
+            schema: tiptapCompatibleSchema,
+            addons: [ highlighting ],
+            extensions: [ review, emphasis ],
+        };
+
+        const { getByTestId, rerender, unmount } = render(<RichTextViewer {...props} />);
+        const native = getByTestId('prepared-prose-viewer');
+        const schema = withMentionsSchema(tiptapCompatibleSchema);
+
+        expect(native.props.extensions).toBeUndefined();
+        expect(native.props.source).toBe(JSON.stringify(contentJSON));
+
+        expect(JSON.parse(native.props.configJson)).toEqual({
+            initialization: { type: 'localEmpty' },
+            schema: {
+                ...schema,
+                marks: [ ...schema.marks, { name: 'review', inclusive: false } ],
+            },
+            mentions: { trigger: '@', prefix: '@' },
+            codeHighlighting: highlighting.options,
+        });
+
+        const markStyle = { color: '#0000ffff', fontWeight: '600', backgroundColor: '#ffff00ff' };
+        expect(JSON.parse(native.props.themeJson)).toEqual({ version: 1, marks: { review: markStyle } });
+
+        fireEvent(native, 'onPressMention', {
+            nativeEvent: { docPos: 1, label: 'Alice', attrsJson: '{"id":"alice"}' },
+        });
+
+        expect(onPress.mock.calls).toEqual([ [ { docPos: 1, label: 'Alice', attrs: { id: 'alice' } } ] ]);
+        const configJson = native.props.configJson;
+        rerender(<RichTextViewer {...props} theme={{ marks: { review: { color: 'black' } } }} />);
+        expect(native.props.configJson).toBe(configJson);
+
+        expect(JSON.parse(native.props.themeJson)).toEqual({
+            version: 1,
+            marks: { review: { ...markStyle, color: '#000000ff' } },
+        });
+
+        rerender(<RichTextViewer {...props} extensions={[]} />);
+
+        expect(JSON.parse(native.props.configJson)).toEqual({
+            initialization: { type: 'localEmpty' },
+            schema,
+            codeHighlighting: highlighting.options,
+        });
+
+        expect(native.props.themeJson).toBeUndefined();
+        expect(native.props.mentionInteractionsEnabled).toBe(false);
+        expect(native.props.onPressMention).toBeUndefined();
+        unmount();
+
+        for (const hook of Object.values(editorHooks)) {
+            expect(hook).not.toHaveBeenCalled();
+        }
+    });
+
+    it('rejects extension styles for undeclared marks and invalid composed viewer schemas', () => {
+        const missingMark = defineExtension({
+            name: 'reviewTheme',
+            theme: { marks: { review: { color: 'red' } } },
+        });
+
+        const missingNode = defineExtension({
+            name: 'reviewPanel',
+            nodes: { panel: { group: 'block', content: 'reviewItem+' } },
+        });
+
+        const contentHTML = '<p>Review</p>';
+
+        expect(() => render(<RichTextViewer contentHTML={contentHTML} extensions={[ missingMark ]} />))
+            .toThrow('undeclared mark \'review\'');
+
+        expect(() => render(<RichTextViewer contentHTML={contentHTML} extensions={[ missingNode ]} />))
+            .toThrow(/invalid viewer schema/i);
+    });
+
     it('updates callbacks per viewer and clears removed addon capabilities', () => {
         const first = jest.fn();
         const next = jest.fn();
         const shared = createMentionsAddon({ prefix: '@', onPress: first });
-
-        const highlighting = {
-            id: 'code-highlighting',
-            version: 1,
-            capability: 'code-highlighting',
-            options: { provider: 'syntect', theme: 'base16-ocean.dark' },
-        } as const;
 
         const contentJSON = { type: 'doc', content: [] };
 

@@ -2155,17 +2155,11 @@ internal class StaticLayoutAndroidProseLayoutEngine(
         verticalInset: EditorVerticalInset = EditorVerticalInset.NONE
     ): List<Any> {
         theme.sourceTheme?.styleSheet?.let { sheet ->
-            var resolved = (base.resolvedStyle ?: EditorTextStyle()).mergedWith(inlineNodeText)
-            val active = marks.map { com.apollohg.editor.canonicalMark(it.markType) }.toSet()
-            com.apollohg.editor.STYLED_INLINE_MARKS.filter {
-                it in
-                    active
-            }.forEach {
-                resolved =
-                    resolved.mergedWith(
-                        com.apollohg.editor.semanticText(it)
-                    ).mergedWith(sheet.resolveElement(it, ancestors)?.text)
-            }
+            var resolved = sheet.resolveMarkedText(
+                (base.resolvedStyle ?: EditorTextStyle()).mergedWith(inlineNodeText),
+                ancestors,
+                marks.map { it.markType }
+            )
             marks.filter { it.markType == TEXT_STYLE_MARK || it.markType == FONT_MARK }.forEach {
                 val attrs = runCatching { org.json.JSONObject(it.attrsJson) }.getOrNull()
                 resolved = resolved.mergedWith(

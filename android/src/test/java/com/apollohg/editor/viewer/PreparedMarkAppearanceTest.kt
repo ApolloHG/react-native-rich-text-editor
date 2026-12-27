@@ -7,6 +7,7 @@ import android.text.style.CharacterStyle
 import com.apollohg.editor.ProseViewerConfiguration
 import com.apollohg.editor.ProseViewerSource
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,6 +32,29 @@ class PreparedMarkAppearanceTest {
         )
         assertEquals("stylesheet highlight background", HIGHLIGHT_COLOR, paint(text, 0).bgColor)
         assertEquals("the mark color beats the stylesheet", GREEN, paint(text, 1).bgColor)
+    }
+
+    @Test
+    fun `schema marks style prepared text and invalidate cached table shapes`() {
+        val theme = """
+            {
+                "version": 1,
+                "marks": {"customCode": {"backgroundColor": "$CSS_HIGHLIGHT_COLOR", "fontSize": $MARK_SIZE}}
+            }
+        """.trimIndent()
+        val text = layoutText(
+            theme,
+            """{"type":"customCode"},{"type":"bold"}""",
+            """{"type":"customCode"},{"type":"highlight","attrs":{"color":"#00ff00ff"}}"""
+        )
+        val combined = paint(text, 0)
+        assertEquals("custom mark background", HIGHLIGHT_COLOR, combined.bgColor)
+        assertEquals("custom mark font size", MARK_SIZE, combined.textSize, SIZE_TOLERANCE)
+        assertTrue("built-in font trait survives", combined.typeface.isBold)
+        assertEquals("document highlight wins", GREEN, paint(text, 1).bgColor)
+        val plain = PreparedProseTheme.resolve("""{"version":1}""", 1f)
+        val styled = PreparedProseTheme.resolve(theme, 1f)
+        assertNotEquals(cellShapeStyleDigest(plain, 0, 0), cellShapeStyleDigest(styled, 0, 0))
     }
 
     @Test
@@ -109,6 +133,7 @@ class PreparedMarkAppearanceTest {
     private companion object {
         const val RUN_TEXT = "x"
         const val WIDTH_PX = 640
+        const val MARK_SIZE = 23f
         const val CSS_HIGHLIGHT_COLOR = "#ff00ffff"
         const val HIGHLIGHT_COLOR = 0xFFFF00FF.toInt()
         const val GREEN = 0xFF00FF00.toInt()
@@ -119,7 +144,7 @@ class PreparedMarkAppearanceTest {
             """{"schema":{"nodes":[{"name":"doc","content":"block+","role":"doc"},""" +
                 """{"name":"paragraph","content":"inline*","group":"block","role":"textBlock"},""" +
                 """{"name":"text","group":"inline","role":"text"}],""" +
-                """"marks":[{"name":"bold"},""" +
+                """"marks":[{"name":"bold"},{"name":"customCode"},""" +
                 """{"name":"highlight","attrs":{"color":{"default":null}}},""" +
                 """{"name":"subscript"},{"name":"superscript"}]},""" +
                 """"initialization":{"type":"localEmpty"}}"""

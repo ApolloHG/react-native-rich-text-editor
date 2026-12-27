@@ -6,8 +6,6 @@ import type {
     EditorToolbarTheme,
 } from '@apollohg/react-native-rich-text-editor';
 
-import { STATUS_NODE_NAME } from './documentNodes';
-
 /**
  * The one palette the app uses. Spruce is the ground the paper sheet sits on
  * and the single accent inside the document: links, mentions, list markers,
@@ -174,17 +172,6 @@ export const editorTheme = EditorStyleSheet.create({
     image: { backgroundColor: PALETTE.wash, borderRadius: RADIUS.card, marginVertical: SPACE.md },
     toolbar: toolbarTheme,
     table: tableTheme,
-    inlineNodes: {
-        [STATUS_NODE_NAME]: {
-            color: PALETTE.spruce,
-            backgroundColor: PALETTE.wash,
-            borderColor: PALETTE.hairline,
-            borderWidth: 1,
-            borderRadius: RADIUS.chip,
-            paddingHorizontal: SPACE.sm,
-            fontWeight: '600',
-        },
-    },
 });
 
 export const mentionTheme: EditorMentionTheme = {

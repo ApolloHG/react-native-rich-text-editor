@@ -75,6 +75,43 @@ internal class RenderBridgeMarkAppearanceTest {
     }
 
     @Test
+    fun `custom marks layer by raw name and preserve built-in traits and explicit colors`() {
+        val theme = EditorTheme.fromJson(
+            """
+            {
+                "version": 1,
+                "styles": {"bold": {"color": "#008000ff"}},
+                "marks": {
+                    "review": {"color": "$CSS_TEXT_COLOR"},
+                    "customCode": {
+                        "fontFamily": "monospace",
+                        "backgroundColor": "$CSS_HIGHLIGHT_COLOR",
+                        "color": "#0000ffff"
+                    }
+                }
+            }
+            """.trimIndent()
+        )
+        val text = render(
+            theme,
+            """"review",{"type":"customCode"},"strong","em","underline"""",
+            """"customCode","review",{"type":"textColor","color":"#00ff00ff"}""",
+            """"bold""""
+        )
+        val combined = paint(text, 0)
+        assertEquals("review wins regardless of mark order", TEXT_COLOR, combined.color)
+        assertEquals("customCode background", HIGHLIGHT_COLOR, combined.bgColor)
+        assertEquals("strong and emphasis survive", Typeface.BOLD_ITALIC, combined.typeface.style)
+        assertTrue("underline survives", combined.isUnderlineText)
+        assertEquals("document color overrides review", Color.GREEN, paint(text, 1).color)
+        assertEquals(
+            "no background leaks to adjacent text",
+            Color.TRANSPARENT,
+            paint(text, 2).bgColor
+        )
+    }
+
+    @Test
     fun `superscript and subscript shrink the text and shift its baseline`() {
         themes.forEach { (name, theme) ->
             val text = render(theme, "\"bold\"", "\"superscript\"", "\"subscript\"")

@@ -379,15 +379,20 @@ function tableTheme(value: unknown): {
     };
 }
 
-function inlineNodeStyles(value: unknown): Record<string, NormalizedEditorStyle> {
+function namedInlineStyles(
+    key: 'inlineNodes' | 'marks',
+    value: unknown
+): Record<string, NormalizedEditorStyle> {
     if (!record(value)) {
-        return invalid('inlineNodes', 'expected a map of node names to styles');
+        return invalid(key, 'expected a map of names to styles');
     }
 
+    const allowed = key === 'marks' ? inline : fields.mention;
+
     const entries = Object.entries(value)
-        .map(([ nodeName, style ]) => [
-            nodeName,
-            normalizeStyle(style, fields.mention, `inlineNodes.${nodeName}`),
+        .map(([ name, style ]) => [
+            name,
+            normalizeStyle(style, allowed, `${key}.${name}`),
         ] as const)
         .filter(([ , style ]) => Object.keys(style).length);
 
@@ -478,12 +483,12 @@ export function normalizeEditorTheme(theme: unknown): NormalizedEditorTheme {
             continue;
         }
 
-        if (key === 'inlineNodes') {
+        if (key === 'inlineNodes' || key === 'marks') {
             if (value !== undefined) {
-                const inlineNodes = inlineNodeStyles(value);
+                const namedStyles = namedInlineStyles(key, value);
 
-                if (Object.keys(inlineNodes).length) {
-                    result.inlineNodes = inlineNodes;
+                if (Object.keys(namedStyles).length) {
+                    result[key] = namedStyles;
                 }
             }
 

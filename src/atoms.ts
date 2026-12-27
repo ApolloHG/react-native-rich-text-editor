@@ -349,7 +349,7 @@ export function defineAtomNode(config: AtomNodeConfig<any>): AtomNodeDefinition<
     };
 }
 
-function schemaValuesEqual(left: unknown, right: unknown): boolean {
+export function schemaValuesEqual(left: unknown, right: unknown): boolean {
     if (Object.is(left, right)) {
         return true;
     }

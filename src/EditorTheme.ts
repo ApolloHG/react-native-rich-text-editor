@@ -189,7 +189,8 @@ export function serializeEditorTheme(
             normalized.rules ||
             normalized.toolbar ||
             normalized.table ||
-            normalized.inlineNodes)
+            normalized.inlineNodes ||
+            normalized.marks)
             ? stripUndefined(normalized)
             : undefined;
 

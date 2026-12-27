@@ -173,6 +173,8 @@ export type EditorTheme = {
     toolbar?: EditorToolbarTheme;
     table?: EditorTableTheme;
     inlineNodes?: Readonly<Record<string, EditorStyleProp<EditorInlineNodeStyle>>>;
+    /** Inline styles keyed by document mark name. Applied after built-in mark styles. */
+    marks?: Readonly<Record<string, EditorStyleProp<EditorInlineStyle>>>;
 };
 
 export type EditorLinkTheme = EditorInlineStyle;
@@ -195,6 +197,7 @@ export interface NormalizedEditorTheme {
     toolbar?: EditorToolbarTheme;
     table?: Required<Omit<EditorTableTheme, keyof EditorMarginStyle>>;
     inlineNodes?: Readonly<Record<string, NormalizedEditorStyle>>;
+    marks?: Readonly<Record<string, NormalizedEditorStyle>>;
 }
 
 type ExactStyle<T, Shape> = T extends false | null | undefined
@@ -240,9 +243,9 @@ type ExactEditorStyleRules<T> = T extends undefined
         ? { [K in keyof T]: ExactEditorStyleRule<T[K]> }
         : never;
 
-type ExactInlineNodes<T> = T extends undefined
+type ExactStyleMap<T, Shape> = T extends undefined
     ? T
-    : { [K in keyof T]: ExactStyle<T[K], EditorInlineNodeStyle> };
+    : { [K in keyof T]: ExactStyle<T[K], Shape> };
 
 export type ExactEditorTheme<T> = {
     [K in keyof T]: K extends 'rules'
@@ -254,6 +257,8 @@ export type ExactEditorTheme<T> = {
                 : K extends 'table'
                     ? EditorTableTheme
                     : K extends 'inlineNodes'
-                        ? ExactInlineNodes<T[K]>
-                        : never;
+                        ? ExactStyleMap<T[K], EditorInlineNodeStyle>
+                        : K extends 'marks'
+                            ? ExactStyleMap<T[K], EditorInlineStyle>
+                            : never;
 };

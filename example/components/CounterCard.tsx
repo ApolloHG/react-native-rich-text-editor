@@ -1,7 +1,12 @@
 import { useCallback } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { defineAtomNode, type AtomComponentProps } from '@apollohg/react-native-rich-text-editor';
+import {
+    defineAtomNode,
+    defineExtension,
+    type AtomComponentProps,
+} from '@apollohg/react-native-rich-text-editor';
 
+import { COUNTER_CARD_NODE_NAME, INSERT_COUNTER_ACTION_KEY } from '../content';
 import {
     FONT_SIZE,
     hintTextStyle,
@@ -13,9 +18,10 @@ import {
 } from '../theme';
 
 const COUNTER_CARD_HEIGHT = 96;
-const DEFAULT_TITLE = 'Untitled counter';
 
 type CounterAttrs = { title: string; count: number };
+
+const DEFAULT_COUNTER: CounterAttrs = { title: 'Untitled counter', count: 0 };
 
 function CounterCard({
     attrs,
@@ -89,11 +95,11 @@ function CounterCard({
     );
 }
 
-export const counterCardAtom = defineAtomNode({
-    name: 'counterCard',
+const counterCardAtom = defineAtomNode({
+    name: COUNTER_CARD_NODE_NAME,
     attrs: {
-        title: { type: 'string', default: DEFAULT_TITLE },
-        count: { type: 'number', default: 0 },
+        title: { type: 'string', default: DEFAULT_COUNTER.title },
+        count: { type: 'number', default: DEFAULT_COUNTER.count },
     },
     html: {
         tag: 'div',
@@ -103,6 +109,21 @@ export const counterCardAtom = defineAtomNode({
     component: CounterCard,
     estimatedHeight: COUNTER_CARD_HEIGHT + SPACE.md,
 });
+
+export const counterCardExtension = defineExtension(DEFAULT_COUNTER, defaults => ({
+    name: counterCardAtom.name,
+    atoms: [ counterCardAtom ],
+    commands: ({ editor, descriptor }) => ({
+        insertCounter(title = defaults.title, count = defaults.count) {
+            editor.insertContentJson(counterCardAtom.buildFragmentJson({ title, count }, descriptor));
+        },
+    }),
+    onToolbarAction({ commands }, key) {
+        if (key === INSERT_COUNTER_ACTION_KEY) {
+            commands.insertCounter();
+        }
+    },
+}));
 
 const styles = StyleSheet.create({
     card: {

@@ -49,6 +49,7 @@ export function ownV2JsonDataValue(value: object, key: PropertyKey, label: strin
 
 export interface V2JsonNormalizationTraversal {
     readonly seen: WeakSet<object>;
+    readonly expandSharedValues?: boolean;
     work: number;
 }
 
@@ -299,6 +300,10 @@ export function normalizeV2JsonValue(
 
         if (frame.type === 'array') {
             if (frame.nextKeyIndex === frame.keys.length) {
+                if (traversal.expandSharedValues) {
+                    traversal.seen.delete(frame.value);
+                }
+
                 if (frame.elementCount !== frame.length) {
                     invalidV2JsonValue(label);
                 }
@@ -354,6 +359,10 @@ export function normalizeV2JsonValue(
 
         if (frame.type === 'object') {
             if (frame.nextKeyIndex === frame.keys.length) {
+                if (traversal.expandSharedValues) {
+                    traversal.seen.delete(frame.value);
+                }
+
                 continue;
             }
 

@@ -1,4 +1,6 @@
+import type { EditorTransactionCommand, EditorTransactionOptions } from './EditorTransaction';
 import type { TextAlign } from './TextAlignment';
+import type { EditorExtension, ExtensionCommands, ExtensionInstance } from './EditorExtension';
 import { type NativeEditorDocumentChangeEvent, type NativeEditorValueSource } from './useNativeEditor';
 import { type RichTextEditorInstance } from './useRichTextEditor';
 import { type NativeEditorResolvedSelectionFrame } from './NativeEditorTypes';
@@ -250,6 +252,12 @@ export interface RichTextEditorDocumentProps extends RichTextEditorBaseProps {
 export type RichTextEditorProps = ManagedRichTextEditorProps | RichTextEditorDocumentProps;
 
 export interface RichTextEditorRef {
+    /** Access the installed extension's commands and storage while this view is ready. */
+    extension<Storage, Commands extends ExtensionCommands>(
+        extension: EditorExtension<Storage, Commands>
+    ): ExtensionInstance<Storage, Commands>;
+    /** Apply the commands atomically in order. A rejected step leaves the document unchanged. */
+    transaction(commands: readonly EditorTransactionCommand[], options?: EditorTransactionOptions): void;
     /** Programmatically focus the editor. */
     focus(): void;
     /** Programmatically blur the editor. */
