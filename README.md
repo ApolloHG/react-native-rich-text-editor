@@ -52,6 +52,18 @@ export function EditorScreen() {
 
 Call `useRichTextEditor()` to start empty. To read edits, pass `onContentChange` for HTML or `onContentChangeJSON` for ProseMirror JSON.
 
+## Automatic links
+
+Set `policy.autoLink` when creating the editor or document handle. It defaults to `false`.
+
+```tsx
+const editor = useRichTextEditor({ policy: { autoLink: true } });
+```
+
+The editor links explicit `https://` and `http://` URLs when you finish typing with whitespace or Enter. Pasted URLs and complete URLs committed in one edit link immediately. The displayed text stays unchanged, and one undo reverses the edit and its formatting.
+
+Detection accepts dotted ASCII hostnames and IPv4 addresses. It skips existing links, code, bare domains, email addresses, URLs with embedded credentials, and tokens over 4,096 bytes. A custom schema needs a link mark with an `href` attribute. Detection never opens or fetches a URL. Your app still controls which destinations users can open.
+
 ## Learn more
 
 - [Getting started](https://github.com/apollohg/react-native-rich-text-editor/wiki/Getting-Started) · [Saving content](https://github.com/apollohg/react-native-rich-text-editor/wiki/Content-and-State) · [Read-only viewer](https://github.com/apollohg/react-native-rich-text-editor/wiki/Viewer)

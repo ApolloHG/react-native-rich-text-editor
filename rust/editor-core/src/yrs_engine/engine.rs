@@ -170,6 +170,7 @@ pub(crate) enum DocumentChangeScope {
 
 pub struct YrsDocumentEngine {
     doc: Doc,
+    pub(crate) auto_link: bool,
     fragment_name: String,
     schema: Schema,
     resource_limits: ResourceLimits,
@@ -306,6 +307,7 @@ impl YrsDocumentEngine {
         Ok(Self {
             encoded_state_upper_bound: candidate.encoded_state_bytes,
             doc: candidate.doc,
+            auto_link: false,
             fragment_name,
             schema,
             resource_limits,

@@ -1,5 +1,6 @@
 //! Serialization-ready editor commands and pure typed-transaction planning.
 
+mod auto_link;
 mod clipboard;
 mod format;
 mod structural_batch;
@@ -169,6 +170,7 @@ pub(crate) struct PlanningContext<'a> {
     pub selection: &'a ResolvedSelection,
     pub initial_selection: Option<&'a SelectionInput>,
     pub origin: TransactionOrigin,
+    pub auto_link: bool,
     pub stored_marks: Option<&'a [Mark]>,
     pub schema: &'a Schema,
     pub resource_limits: &'a crate::boundary::ResourceLimits,
@@ -218,9 +220,25 @@ impl<'a> PlanningContext<'a> {
 }
 
 pub(crate) fn plan(
-    context: PlanningContext<'_>,
+    mut context: PlanningContext<'_>,
     command: TypedCommand,
 ) -> OperationResult<CommandPlan> {
+    context.auto_link = context.auto_link
+        && match &command {
+            TypedCommand::Paste { cell_drop, .. } => cell_drop.is_none(),
+            TypedCommand::InsertText { .. }
+            | TypedCommand::ReplaceSelectionText { .. }
+            | TypedCommand::SplitBlock
+            | TypedCommand::DeleteAndSplit => context.origin == TransactionOrigin::LocalInput,
+            TypedCommand::InsertNode { node_type } => {
+                context.origin == TransactionOrigin::LocalInput
+                    && context
+                        .schema
+                        .hard_break_node_types()
+                        .any(|name| name == node_type)
+            }
+            _ => false,
+        };
     match command {
         TypedCommand::SetTextAlign { align } => plan_alignment(context, Some(align)),
         TypedCommand::UnsetTextAlign => plan_alignment(context, None),
@@ -359,6 +377,7 @@ pub(crate) fn table_action_plan_for_test(
         selection: &selection,
         initial_selection: None,
         origin: request.origin,
+        auto_link: false,
         stored_marks: None,
         schema: request.schema,
         resource_limits: request.resource_limits,

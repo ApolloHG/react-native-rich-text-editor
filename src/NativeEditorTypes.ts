@@ -403,6 +403,8 @@ export interface NativeEditorCreateConfig {
         readOnly?: boolean;
         /** Regular expression applied per character to typed input; characters that do not match are dropped. */
         inputFilter?: string;
+        /** Link explicit HTTP(S) URLs on committed typing and paste. Off by default. */
+        autoLink?: boolean;
         /** Local typing shortcuts applied after input filtering. Omit to disable them. */
         inputRules?: InputRules;
         /** Whether `data:` image sources are admitted. Defaults to false. */

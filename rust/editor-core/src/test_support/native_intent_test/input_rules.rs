@@ -23,18 +23,6 @@ fn markdown(document: Value) -> EditorSession {
     )
 }
 
-fn caret(session: &EditorSession) -> u32 {
-    let Some(ResolvedSelection::Text { anchor, head }) = session.engine.resolved_selection() else {
-        panic!("input must leave a text caret")
-    };
-    assert_eq!(anchor, head);
-    head.scalar
-}
-
-fn insert(text: &str) -> Value {
-    json!({"type":"insertText","text":text})
-}
-
 fn convert(session: &mut EditorSession, offset: u32, text: &str) {
     let before = session_audit(session);
     let outcome = submit(

@@ -1015,3 +1015,48 @@ fn input_rules_are_validated_and_schema_bound_at_creation() {
         );
     }
 }
+
+#[test]
+fn auto_link_is_opt_in_and_runs_on_filtered_local_input_only() {
+    use crate::native_transaction_bridge::native_bridge_test_support::session_audit;
+    const URL: &str = "https://example.org";
+    for mut policy in [
+        json!({}),
+        json!({"autoLink":false}),
+        json!({"autoLink":true}),
+    ] {
+        policy["inputFilter"] = json!("[^~]");
+        let editor = create_editor(json!({
+            "initialization":{"type":"localHtml","html":format!("<p>{URL} </p>"),"selection":"end"},
+            "policy":policy
+        }));
+        let id = editor.parse().unwrap();
+        let revision = session_audit(id).unwrap().document_revision;
+        let result = super::editor::editor_v2_apply_input(
+            editor.clone(),
+            json!({
+                "version":1,"requestId":"1","baseDocumentRevision":revision.to_string(),
+                "text":"https://exa~mple.org"
+            })
+            .to_string(),
+        );
+        assert!(result.error.is_none(), "{policy}: {:?}", result.error);
+        let after = session_audit(id).unwrap();
+        assert!(super::editor::editor_v2_destroy(editor).error.is_none());
+        let expected = if policy["autoLink"] == true {
+            format!(r#"<p>{URL} <a href="{URL}">{URL}</a></p>"#)
+        } else {
+            format!("<p>{URL} {URL}</p>")
+        };
+        assert_eq!(
+            after.document_html.as_deref(),
+            Some(expected.as_str()),
+            "{policy}"
+        );
+    }
+    for invalid in [json!(null), json!("true"), json!(1)] {
+        assert_create_rejected(json!({
+            "initialization":{"type":"localEmpty"},"policy":{"autoLink":invalid}
+        }));
+    }
+}

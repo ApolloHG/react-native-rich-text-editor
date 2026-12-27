@@ -257,6 +257,8 @@ struct PolicyEnvelope {
     read_only: Option<bool>,
     #[serde(default, deserialize_with = "deserialize_non_null_option")]
     input_filter: Option<String>,
+    #[serde(default)]
+    auto_link: bool,
     #[serde(default, deserialize_with = "deserialize_non_null_option")]
     input_rules: Option<crate::input_rules::InputRulesConfig>,
     #[serde(default, deserialize_with = "deserialize_non_null_option")]

@@ -51,7 +51,7 @@ export function normalizeV2CreatePolicy(value: unknown): Record<string, unknown>
         invalidV2JsonValue('policy.maxLength');
     }
 
-    for (const key of [ 'readOnly', 'allowBase64Images' ]) {
+    for (const key of [ 'readOnly', 'autoLink', 'allowBase64Images' ]) {
         const value = ownV2CreateValue(policy, key);
 
         if (value !== undefined && typeof value !== 'boolean') {

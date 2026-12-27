@@ -56,6 +56,7 @@ fn structural_diff_work_budget_excess_is_an_operation_limit_not_resource_exhaust
         selection: &selection,
         initial_selection: None,
         origin: TransactionOrigin::LocalCommand,
+        auto_link: false,
         stored_marks: None,
         schema: &schema,
         resource_limits: &limits,

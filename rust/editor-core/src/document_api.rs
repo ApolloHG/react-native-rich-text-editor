@@ -103,7 +103,7 @@ impl DocumentApiFacade {
             EditorInitialization::LocalScoped { scope, .. } => Some(scope.clone()),
             _ => None,
         };
-        let (engine, document_state) = match &config.initialization {
+        let (mut engine, document_state) = match &config.initialization {
             EditorInitialization::Local { initial_content }
             | EditorInitialization::LocalScoped {
                 initial_content, ..
@@ -159,6 +159,7 @@ impl DocumentApiFacade {
             }
         };
 
+        engine.auto_link = config.auto_link;
         EditorSession::new(engine, policy, document_state, config.collaboration_limits)
     }
 }

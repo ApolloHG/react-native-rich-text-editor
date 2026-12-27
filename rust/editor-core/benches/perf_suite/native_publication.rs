@@ -30,6 +30,7 @@ fn native_publication_fixture(document: &str) -> NativePublicationFixture {
         max_length: None,
         read_only: false,
         input_filter: None,
+        auto_link: false,
         input_rules: Default::default(),
         allow_base64_images: false,
     };

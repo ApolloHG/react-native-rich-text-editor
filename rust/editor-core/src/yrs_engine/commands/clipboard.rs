@@ -1,6 +1,6 @@
 use super::{
-    text::semantic_transaction, CommandPlan, MovedTableCells, PlanningContext, TableCellDrop,
-    TypedCommand,
+    text::{input_transaction, semantic_transaction},
+    CommandPlan, MovedTableCells, PlanningContext, TableCellDrop, TypedCommand,
 };
 use crate::clipboard::{self, ClipboardSlice};
 use crate::command_planner::default_attrs;
@@ -383,13 +383,16 @@ fn plan_at_selection(
     let mut table_slices = Vec::new();
     if let Some(anchor) = super::tables::outer_paste_anchor(&context, &selection)? {
         table_slices.extend(slices.by_ref());
-        if let Some(matrix) = pasted_matrix(
+        if let Some(mut matrix) = pasted_matrix(
             &context,
             &selection,
             &table_slices,
             pasted_text.as_deref(),
             filter,
         )? {
+            if context.auto_link {
+                super::auto_link::link_cells(&context, &mut matrix);
+            }
             let planned = match moved_cells {
                 None => super::tables::paste_matrix(&context, &anchor, &selection, matrix)?,
                 Some(moved) => {
@@ -429,7 +432,7 @@ fn plan_at_selection(
         ) else {
             continue;
         };
-        if let Ok(transaction) = semantic_transaction(&context, &selection, plan) {
+        if let Ok(transaction) = input_transaction(&context, &selection, plan) {
             return Ok(transaction);
         }
     }
@@ -460,5 +463,5 @@ fn plan_at_selection(
     ) else {
         return Ok(CommandPlan::NotApplicable);
     };
-    semantic_transaction(&context, &selection, plan)
+    input_transaction(&context, &selection, plan)
 }

@@ -110,7 +110,13 @@ describe('NativeEditorBridge v2', () => {
                 },
             ];
 
-            for (const field of [ 'maxLength', 'readOnly', 'inputFilter', 'allowBase64Images' ]) {
+            for (const field of [
+                'maxLength',
+                'readOnly',
+                'inputFilter',
+                'autoLink',
+                'allowBase64Images',
+            ]) {
                 invalidConfigs.push({
                     initialization: { type: 'localEmpty' },
                     policy: { [field]: null },

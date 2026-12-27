@@ -959,14 +959,11 @@ fn lower_input(
         }));
     };
     let plan = engine
-        .plan_command(request_id, TypedCommand::InsertText { text })
+        .plan_input(request_id, TypedCommand::InsertText { text })
         .map_err(operation_error)?;
     Ok(match plan {
         CommandPlan::NotApplicable => LoweredInput::NotApplicable,
-        CommandPlan::SelectionOnly(mut transaction) | CommandPlan::Transaction(mut transaction) => {
-            // The bridge assigns the trusted origin: input commits are
-            // local-input regardless of how the planner lowered them.
-            transaction.origin = TransactionOrigin::LocalInput;
+        CommandPlan::SelectionOnly(transaction) | CommandPlan::Transaction(transaction) => {
             LoweredInput::Transaction(transaction)
         }
     })

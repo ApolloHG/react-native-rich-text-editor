@@ -228,6 +228,9 @@ pub(super) fn plan(
         _ => unreachable!("structural planner received non-structural command"),
     };
     match semantic {
+        Some(plan) if context.auto_link => {
+            super::text::input_transaction(&context, &selection, plan)
+        }
         Some(plan) => super::text::semantic_transaction(&context, &selection, plan),
         None => Ok(CommandPlan::NotApplicable),
     }

@@ -71,6 +71,7 @@ pub fn create_session(options: SessionOptions) -> Result<u64, TestError> {
         max_length: None,
         read_only: options.read_only,
         input_filter: options.input_filter,
+        auto_link: false,
         input_rules: Default::default(),
         allow_base64_images: false,
     };

@@ -388,6 +388,27 @@ fn unchanged_document_selection_plan(context: &PlanningContext<'_>) -> CommandPl
     })
 }
 
+pub(super) fn input_transaction(
+    context: &PlanningContext<'_>,
+    selection: &crate::selection::Selection,
+    plan: crate::command_planner::SemanticCommandPlan,
+) -> OperationResult<CommandPlan> {
+    if context.auto_link {
+        if let Some(linked) = super::auto_link::linked_plan(context, selection, &plan) {
+            // Optional formatting must never cost the user an otherwise valid edit.
+            match semantic_transaction(context, selection, linked) {
+                Err(error)
+                    if matches!(
+                        error.code,
+                        "OPERATION_LIMIT_EXCEEDED" | "DOCUMENT_LIMIT_EXCEEDED" | "DOCUMENT_INVALID"
+                    ) => {}
+                result => return result,
+            }
+        }
+    }
+    textblock_local_or_semantic_transaction(context, selection, plan)
+}
+
 fn textblock_local_or_semantic_transaction(
     context: &PlanningContext<'_>,
     selection: &crate::selection::Selection,
@@ -1156,7 +1177,7 @@ pub(super) fn plan(
             ) else {
                 return Ok(CommandPlan::NotApplicable);
             };
-            return textblock_local_or_semantic_transaction(&context, &selection, plan);
+            return input_transaction(&context, &selection, plan);
         }
         TypedCommand::ReplaceSelectionText { text } => {
             let selection = crate::yrs_engine::derived_state::resolved_to_legacy(context.selection);
@@ -1181,7 +1202,7 @@ pub(super) fn plan(
             else {
                 return Ok(CommandPlan::NotApplicable);
             };
-            return textblock_local_or_semantic_transaction(&context, &selection, plan);
+            return input_transaction(&context, &selection, plan);
         }
         command => command,
     };
@@ -1231,7 +1252,7 @@ pub(super) fn plan(
             else {
                 return Ok(CommandPlan::NotApplicable);
             };
-            semantic_transaction(&context, &selection, plan)
+            input_transaction(&context, &selection, plan)
         }
         TypedCommand::InsertContentJson { .. } | TypedCommand::InsertContentHtml { .. } => {
             let parsed = match command {

@@ -398,6 +398,7 @@ dependencies = [
  "html5ever",
  "jni-sys 0.3.1",
  "libmimalloc-sys",
+ "linkify",
  "memchr",
  "mimalloc",
  "proptest",
@@ -696,6 +697,15 @@ version = "0.1.49"
 dependencies = [
  "cc",
  "cty",
+]
+
+[[package]]
+name = "linkify"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1dfa36d52c581e9ec783a7ce2a5e0143da6237be5811a0b3153fedfdbe9f780"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]

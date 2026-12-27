@@ -55,6 +55,18 @@ fn doc(content: Value) -> Value {
     json!({ "type": "doc", "content": content })
 }
 
+fn caret(session: &EditorSession) -> u32 {
+    let Some(ResolvedSelection::Text { anchor, head }) = session.engine.resolved_selection() else {
+        panic!("input must leave a text caret")
+    };
+    assert_eq!(anchor, head);
+    head.scalar
+}
+
+fn insert(text: &str) -> Value {
+    json!({"type":"insertText","text":text})
+}
+
 fn mark_command(command: Value) -> Value {
     json!({ "type": "command", "command": command })
 }
@@ -718,3 +730,6 @@ fn backspace_over_a_range_into_a_code_block_deletes_the_range_without_joining_a_
 
 #[path = "input_rules.rs"]
 mod input_rules;
+
+#[path = "auto_link.rs"]
+mod auto_link;

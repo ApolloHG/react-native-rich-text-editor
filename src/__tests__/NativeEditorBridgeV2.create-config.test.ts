@@ -124,6 +124,7 @@ describe('NativeEditorBridge v2', () => {
                     maxLength: 100,
                     readOnly: true,
                     inputFilter: '[a-z]',
+                    autoLink: true,
                     allowBase64Images: true,
                 },
                 limits: {
@@ -168,6 +169,7 @@ describe('NativeEditorBridge v2', () => {
                     maxLength: 100,
                     readOnly: true,
                     inputFilter: '[a-z]',
+                    autoLink: true,
                     allowBase64Images: true,
                 },
                 limits: {
@@ -750,6 +752,7 @@ describe('NativeEditorBridge v2', () => {
                 },
                 { initialization: { type: 'localEmpty' }, policy: { readOnly: 'true' } },
                 { initialization: { type: 'localEmpty' }, policy: { inputFilter: 1 } },
+                { initialization: { type: 'localEmpty' }, policy: { autoLink: 'true' } },
                 {
                     initialization: { type: 'localEmpty' },
                     policy: { allowBase64Images: 1 },

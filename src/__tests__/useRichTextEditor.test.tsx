@@ -141,7 +141,7 @@ describe('useRichTextEditor', () => {
         function Draft({ preview }: { preview: boolean }) {
             const editor = useRichTextEditor({
                 initialContent: V2_INITIAL_DOC,
-                policy: { inputRules: { preset: 'markdown' } },
+                policy: { autoLink: true, inputRules: { preset: 'markdown' } },
             });
 
             return preview ? (
@@ -159,7 +159,7 @@ describe('useRichTextEditor', () => {
 
         expect(JSON.parse(mockNativeModule.editorV2Create.mock.calls.at(-1)![0])).toMatchObject({
             initialization: { type: 'localJson', json: V2_INITIAL_DOC },
-            policy: { inputRules: { preset: 'markdown' } },
+            policy: { autoLink: true, inputRules: { preset: 'markdown' } },
         });
 
         act(() => ref.current!.clearContent());

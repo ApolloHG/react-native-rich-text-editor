@@ -17,6 +17,7 @@ export const V2_CREATE_POLICY_KEYS = new Set([
     'maxLength',
     'readOnly',
     'inputFilter',
+    'autoLink',
     'inputRules',
     'allowBase64Images',
 ]);

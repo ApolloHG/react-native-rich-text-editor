@@ -19,6 +19,24 @@ use crate::yrs_engine::derived_state::DerivedStateCache;
 use std::sync::Arc;
 
 impl YrsDocumentEngine {
+    pub(crate) fn plan_input(
+        &self,
+        request_id: u64,
+        command: yrs_engine::TypedCommand,
+    ) -> yrs_engine::OperationResult<yrs_engine::CommandPlan> {
+        self.plan_command_internal_at_selection(
+            request_id,
+            command,
+            None,
+            None,
+            None,
+            yrs_engine::TransactionOrigin::LocalInput,
+            false,
+            false,
+        )
+    }
+
+    #[cfg(test)]
     pub fn plan_command(
         &self,
         request_id: u64,
@@ -100,6 +118,7 @@ impl YrsDocumentEngine {
                 selection: command_selection,
                 initial_selection,
                 origin,
+                auto_link: self.auto_link,
                 stored_marks: command_stored_marks.as_deref(),
                 schema: &self.schema,
                 resource_limits: &self.resource_limits,
