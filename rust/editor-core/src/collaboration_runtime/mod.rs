@@ -33,6 +33,7 @@ impl CollaborationRuntime {
     }
 
     /// Accumulated dependency-quarantine work in encoded-byte units.
+    #[cfg(test)]
     pub(crate) fn remote_dependency_work(&self) -> u64 {
         self.remote_dependency_work
     }

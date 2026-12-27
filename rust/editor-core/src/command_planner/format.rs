@@ -19,7 +19,7 @@ fn stored_marks_at(
     position: u32,
     stored_marks: Option<&[Mark]>,
 ) -> Vec<Mark> {
-    super::canonical_marks(
+    crate::schema::canonical_marks(
         &stored_marks
             .map(<[_]>::to_vec)
             .unwrap_or_else(|| crate::editor_state::marks_at_position(document, schema, position)),
@@ -52,7 +52,7 @@ pub(crate) fn plan_toggle_mark(
         } else {
             let mark = Mark::new(mark_type.to_string(), Default::default());
             stored.push(mark.clone());
-            stored = super::canonical_marks(&stored, schema);
+            stored = crate::schema::canonical_marks(&stored, schema);
             SemanticOperation::AddMark { from, to, mark }
         };
         return Some(MarkCommandPlan {
@@ -214,7 +214,7 @@ pub(crate) fn plan_set_mark(
         let mut stored = stored_marks_at(document, schema, from, stored_marks);
         stored.retain(|candidate| candidate.mark_type() != mark_type);
         stored.push(mark.clone());
-        stored = super::canonical_marks(&stored, schema);
+        stored = crate::schema::canonical_marks(&stored, schema);
         return Some(MarkCommandPlan {
             semantic: SemanticCommandPlan {
                 operations: vec![SemanticOperation::ReplaceMark { from, to, mark }],

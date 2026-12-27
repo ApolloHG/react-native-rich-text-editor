@@ -120,7 +120,7 @@ pub(crate) fn stored_marks_after_selection_change(
     if before != after || !is_collapsed_text(after) {
         return None;
     }
-    Some(canonical_marks(current, schema))
+    Some(crate::schema::canonical_marks(current, schema))
 }
 
 pub(crate) fn apply_stored_mark_operation(
@@ -258,27 +258,13 @@ pub(super) fn is_collapsed_text(selection: &ResolvedSelection) -> bool {
     matches!(selection, ResolvedSelection::Text { anchor, head } if anchor.document == head.document)
 }
 
-pub(crate) fn canonical_marks(marks: &[Mark], schema: &Schema) -> Vec<Mark> {
-    let mut marks = marks.to_vec();
-    marks.sort_by(|left, right| {
-        schema
-            .mark_rank(left.mark_type())
-            .unwrap_or(usize::MAX)
-            .cmp(&schema.mark_rank(right.mark_type()).unwrap_or(usize::MAX))
-            .then_with(|| left.mark_type().cmp(right.mark_type()))
-    });
-    marks
-}
-
 pub(super) fn insert_mark_ranked(marks: &mut Vec<Mark>, mark: Mark, schema: &Schema) {
-    let rank = schema.mark_rank(mark.mark_type()).unwrap_or(usize::MAX);
     let index = marks
         .iter()
         .position(|candidate| {
             schema
-                .mark_rank(candidate.mark_type())
-                .unwrap_or(usize::MAX)
-                > rank
+                .compare_mark_names(candidate.mark_type(), mark.mark_type())
+                .is_gt()
         })
         .unwrap_or(marks.len());
     marks.insert(index, mark);

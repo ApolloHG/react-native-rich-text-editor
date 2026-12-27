@@ -16,7 +16,6 @@ mod android_allocator;
 mod availability_audit;
 pub(crate) mod boundary;
 pub(crate) mod clipboard;
-pub(crate) mod text_color;
 pub(crate) mod collaboration_runtime;
 pub(crate) mod command_planner;
 pub(crate) mod document_api;
@@ -32,7 +31,6 @@ pub(crate) mod render;
 pub(crate) mod schema;
 pub(crate) mod selection;
 pub(crate) mod serialize;
-#[allow(dead_code)]
 pub(crate) mod session;
 #[cfg(feature = "table-interop")]
 #[doc(hidden)]
@@ -40,6 +38,7 @@ pub mod table_interop;
 pub(crate) mod tables;
 #[cfg(test)]
 mod test_support;
+pub(crate) mod text_color;
 pub(crate) mod transform;
 pub mod viewer;
 pub(crate) mod yrs_engine;

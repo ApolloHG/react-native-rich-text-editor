@@ -591,7 +591,7 @@ impl YrsDocumentEngine {
     /// Production probe: the conservative outbound Update-v1 bound the JSON
     /// root-replacement commit would reserve, computed from the identical
     /// admission and compilation without committing anything.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(crate) fn probe_root_replacement_json_outbound_upper_bound(
         &self,
         request_id: u64,

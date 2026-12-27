@@ -99,11 +99,14 @@ pub(crate) trait TableAction {
 }
 
 pub(crate) struct PreparedTableAction {
+    #[cfg(test)]
     pub request_id: u64,
+    #[cfg(test)]
     pub kind: TableActionKind,
     pub origin: TransactionOrigin,
     pub base_document_revision: u64,
     pub plan: AdmittedSemanticCommandPlan,
+    #[cfg(test)]
     pub counters: TableWorkCounters,
 }
 
@@ -184,7 +187,9 @@ pub(crate) fn prepare_table_action(
     }
 
     Ok(PreparedTableAction {
+        #[cfg(test)]
         request_id: context.request_id,
+        #[cfg(test)]
         kind: action.kind(),
         origin: TRUSTED_TABLE_ACTION_ORIGIN,
         base_document_revision: context.base_document_revision,
@@ -199,6 +204,7 @@ pub(crate) fn prepare_table_action(
                 selection: selection_after,
             },
         },
+        #[cfg(test)]
         counters,
     })
 }

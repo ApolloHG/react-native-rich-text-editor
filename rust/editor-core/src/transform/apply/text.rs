@@ -300,13 +300,7 @@ fn add_mark_in_children(
                     .iter()
                     .collect();
                 let mut new_marks = add_mark_to_set(child.marks(), mark);
-                new_marks.sort_by(|left, right| {
-                    schema
-                        .mark_rank(left.mark_type())
-                        .unwrap_or(usize::MAX)
-                        .cmp(&schema.mark_rank(right.mark_type()).unwrap_or(usize::MAX))
-                        .then_with(|| left.mark_type().cmp(right.mark_type()))
-                });
+                schema.sort_marks(&mut new_marks);
                 new_children.push(Node::text(inside_str, new_marks));
             }
 

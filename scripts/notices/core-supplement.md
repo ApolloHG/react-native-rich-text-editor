@@ -8,7 +8,7 @@ Version numbers below describe this checkout's installed packages, not minimum r
 
 ## Material Design Icons assets distributed by this package
 
-`android/src/main/assets/editor-icons/MaterialDesignIcons.ttf` and `MaterialDesignIcons.json` are byte-identical to `fonts/MaterialDesignIcons.ttf` and `glyphmaps/MaterialDesignIcons.json` in `@react-native-vector-icons/material-design-icons` 13.1.4. The package includes Pictogrammers Material Design Icons 7.4.47. The iOS resource bundle and Android assets use these same files; React toolbar defaults resolve their glyphs through the native module.
+`android/src/main/assets/editor-icons/MaterialDesignIcons.ttf` and `MaterialDesignIcons.json` are byte-identical to `fonts/MaterialDesignIcons.ttf` and `glyphmaps/MaterialDesignIcons.json` in `@react-native-vector-icons/material-design-icons` 13.1.4. The package includes Pictogrammers Material Design Icons 7.4.47. The iOS resource bundle and Android assets use these files by default. The optional files under `android/src/main/default-icons/editor-icons/` are modified subsets of the same map and font, generated with HarfBuzz by `scripts/subset-toolbar-icons.mjs`. The same licenses apply to custom subsets.
 
 Font SHA-256: `61e8aba5a4e981fe22cf7c8e8bcdbea00476e75c62c37f01bf7ee33361d68428`
 

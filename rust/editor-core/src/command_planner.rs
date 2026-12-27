@@ -231,18 +231,6 @@ impl SemanticCommandPlan {
     }
 }
 
-pub(crate) fn canonical_marks(marks: &[Mark], schema: &Schema) -> Vec<Mark> {
-    let mut marks = marks.to_vec();
-    marks.sort_by(|left, right| {
-        schema
-            .mark_rank(left.mark_type())
-            .unwrap_or(usize::MAX)
-            .cmp(&schema.mark_rank(right.mark_type()).unwrap_or(usize::MAX))
-            .then_with(|| left.mark_type().cmp(right.mark_type()))
-    });
-    marks
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum MarkRequestError {
     UnknownMark,

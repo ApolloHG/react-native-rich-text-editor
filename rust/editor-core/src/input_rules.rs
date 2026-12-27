@@ -8,15 +8,33 @@ use config::Rule;
 pub(crate) use config::{InputRules, InputRulesConfig};
 
 use crate::command_planner::{
-    canonical_marks, insertion_marks, MarkCommandPlan, SemanticCommandHistory, SemanticCommandPlan,
+    insertion_marks, MarkCommandPlan, SemanticCommandHistory, SemanticCommandPlan,
     SemanticOperation,
 };
 use crate::model::{Document, Fragment, Mark, Node};
-use crate::schema::Schema;
+use crate::schema::{canonical_marks, Schema};
 use crate::selection::Selection;
 use crate::transform::steps::merge_adjacent_text_nodes;
 use crate::yrs_engine::{scalar_offset_to_byte, ResolvedSelection, YrsDocumentEngine};
 use std::sync::Arc;
+
+pub(crate) type CompiledInputFilter = Result<Arc<regex::Regex>, String>;
+
+pub(crate) fn compile_input_filter(pattern: &str) -> CompiledInputFilter {
+    regex::Regex::new(pattern)
+        .map(Arc::new)
+        .map_err(|error| error.to_string())
+}
+
+pub(crate) fn filter_input_text(text: &str, filter: Option<&regex::Regex>) -> String {
+    let Some(filter) = filter else {
+        return text.to_owned();
+    };
+    let mut buffer = [0; char::MAX.len_utf8()];
+    text.chars()
+        .filter(|character| filter.is_match(character.encode_utf8(&mut buffer)))
+        .collect()
+}
 
 const MAX_MATCH_SCALARS: usize = 512;
 

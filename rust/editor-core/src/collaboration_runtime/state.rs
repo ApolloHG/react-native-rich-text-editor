@@ -371,6 +371,7 @@ impl TransportStateMachine {
         self.retry_schedule_exhausted = false;
     }
 
+    #[cfg(test)]
     pub(crate) fn set_state_for_test(&mut self, state: TransportState) {
         self.live_attempt = None;
         self.state = state;

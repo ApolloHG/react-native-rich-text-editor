@@ -166,7 +166,8 @@ fn clipboard_atom_copy_paste_and_cut_keep_attrs_and_undo() {
                     offset: 0,
                     kind: EditorOffsetKind::Scalar,
                     affinity: Affinity::After,
-                }).into(),
+                })
+                .into(),
             }),
             history_policy: HistoryPolicy::Skip,
         })
@@ -225,7 +226,8 @@ fn clipboard_plain_node_selection_replaces_atom() {
                     offset: 0,
                     kind: EditorOffsetKind::Scalar,
                     affinity: Affinity::After,
-                }).into(),
+                })
+                .into(),
             }),
             history_policy: HistoryPolicy::Skip,
         })
@@ -262,7 +264,7 @@ fn clipboard_empty_rich_falls_back_and_filter_preserves_source_marks() {
     select_text(&mut engine, 2, 0, 8);
     let mut command = clipboard_paste(None, Some("<p><b>a1b2</b></p>".into()), None, false);
     if let TypedCommand::Paste { input_filter, .. } = &mut command {
-        *input_filter = Some("[a-z]".into());
+        *input_filter = Some(crate::input_rules::compile_input_filter("[a-z]"));
     }
     engine.apply_command(3, command).unwrap().unwrap();
     assert_eq!(engine.document().unwrap().root().text_content(), "ab");
@@ -630,7 +632,7 @@ fn clipboard_input_filter_preserves_unlabelled_atoms() {
         false,
     );
     if let TypedCommand::Paste { input_filter, .. } = &mut command {
-        *input_filter = Some("[a-z]".into());
+        *input_filter = Some(crate::input_rules::compile_input_filter("[a-z]"));
     }
     target.apply_command(1, command).unwrap().unwrap();
     assert_eq!(

@@ -33,3 +33,21 @@ fn input_filter_regex_compiles_once_and_replays_compile_errors() {
     assert!(policy.input_filter_regex().is_none());
     assert!(policy.input_filter_regex.get().is_none());
 }
+
+#[test]
+fn paste_and_typing_share_the_session_input_filter() {
+    let policy = policy_with_filter("^[😀a]$");
+    let (_, filter) = policy.clipboard_options();
+    assert!(filter.is_some());
+    assert!(
+        policy.input_filter_regex.get().is_some(),
+        "pasting into a fresh session must populate the same filter cache as typing",
+    );
+    let regex = policy.input_filter_regex().unwrap().unwrap();
+    assert!(std::ptr::eq(regex, filter.unwrap().unwrap().as_ref()));
+    assert_eq!(
+        crate::input_rules::filter_input_text("9😀a", Some(regex)),
+        "😀a"
+    );
+    assert!(!regex.is_match("9"));
+}

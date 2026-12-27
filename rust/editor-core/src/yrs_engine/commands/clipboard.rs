@@ -42,10 +42,7 @@ fn filter_node(node: &Node, filter: Option<&regex::Regex>, allow_base64: bool) -
         return None;
     }
     if let Some(text) = node.text_str() {
-        let text = text
-            .chars()
-            .filter(|c| filter.is_none_or(|filter| filter.is_match(&c.to_string())))
-            .collect::<String>();
+        let text = crate::input_rules::filter_input_text(text, filter);
         let marks = node
             .marks()
             .iter()
@@ -124,10 +121,7 @@ fn filtered_text(
             text.len() as u64,
         ));
     }
-    let text = text
-        .chars()
-        .filter(|c| filter.is_none_or(|filter| filter.is_match(&c.to_string())))
-        .collect::<String>();
+    let text = crate::input_rules::filter_input_text(text, filter);
     Ok((!text.is_empty()).then_some(text))
 }
 
@@ -239,7 +233,7 @@ pub(super) struct PastedContent {
     pub text: Option<String>,
     pub plain_text: bool,
     pub allow_base64_images: bool,
-    pub input_filter: Option<String>,
+    pub input_filter: Option<crate::input_rules::CompiledInputFilter>,
 }
 
 pub(super) fn plan(
@@ -263,6 +257,52 @@ pub(super) fn plan(
     )
 }
 
+fn fallback_slice(
+    context: &PlanningContext<'_>,
+    document: Option<Document>,
+    html: Option<&str>,
+    allow_base64_images: bool,
+) -> Option<ClipboardSlice> {
+    let document = document.or_else(|| {
+        crate::serialize::html_in::from_clipboard_html_with_limits(
+            html?,
+            context.schema,
+            &crate::serialize::FromHtmlOptions {
+                strict: false,
+                allow_base64_images,
+            },
+            context.resource_limits,
+        )
+        .ok()
+    })?;
+    // Ordinary paragraphs join the destination text at their open edges.
+    let is_paragraph = |node: Option<&Node>| {
+        node.is_some_and(|node| {
+            context
+                .schema
+                .node(node.node_type())
+                .is_some_and(|spec| spec.html_tag.as_deref() == Some(PARAGRAPH_HTML_TAG))
+        })
+    };
+    let open_start = usize::from(is_paragraph(document.root().child(0)));
+    let open_end = usize::from(is_paragraph(
+        document
+            .root()
+            .child(document.root().child_count().saturating_sub(1)),
+    ));
+    if document.root().content_size() > 2
+        || !clipboard::readable_text(&document, context.schema).is_empty()
+        || document.root().child(0).is_some_and(Node::is_void)
+    {
+        return Some(ClipboardSlice {
+            document,
+            open_start,
+            open_end,
+        });
+    }
+    None
+}
+
 fn plan_at_selection(
     context: PlanningContext<'_>,
     content: PastedContent,
@@ -278,7 +318,8 @@ fn plan_at_selection(
         input_filter,
     } = content;
     let filter = input_filter
-        .map(|filter| regex::Regex::new(&filter))
+        .as_ref()
+        .map(Result::as_deref)
         .transpose()
         .map_err(|error| {
             OperationError::operation_invalid(
@@ -316,73 +357,38 @@ fn plan_at_selection(
         };
         return semantic_transaction(&context, &selection, plan);
     }
-    let fragment_text = fragment
+    let fragment = fragment
         .as_deref()
-        .and_then(|source| clipboard::fragment_text(source, context.resource_limits));
-    let mut representations = Vec::new();
-    if let Some(fragment) = fragment {
-        if let Some(slice) = clipboard::decode(&fragment, context.schema, context.resource_limits) {
-            representations.push(slice);
-        }
-    }
-    let document = document.or_else(|| {
-        crate::serialize::html_in::from_clipboard_html_with_limits(
-            html.as_deref()?,
-            context.schema,
-            &crate::serialize::FromHtmlOptions {
-                strict: false,
-                allow_base64_images,
-            },
-            context.resource_limits,
-        )
-        .ok()
-    });
-    if let Some(document) = document {
-        // Ordinary paragraphs join the destination text at their open edges.
-        let is_paragraph = |node: Option<&Node>| {
-            node.is_some_and(|node| {
-                context
-                    .schema
-                    .node(node.node_type())
-                    .is_some_and(|spec| spec.html_tag.as_deref() == Some(PARAGRAPH_HTML_TAG))
-            })
-        };
-        let open_start = usize::from(is_paragraph(document.root().child(0)));
-        let open_end = usize::from(is_paragraph(
-            document
-                .root()
-                .child(document.root().child_count().saturating_sub(1)),
-        ));
-        if document.root().content_size() > 2
-            || !clipboard::readable_text(&document, context.schema).is_empty()
-            || document.root().child(0).is_some_and(Node::is_void)
-        {
-            representations.push(ClipboardSlice {
-                document,
-                open_start,
-                open_end,
-            });
-        }
-    }
-    let derived_text = representations
-        .first()
-        .map(|slice| clipboard::readable_text(&slice.document, context.schema));
-    let slices: Vec<ClipboardSlice> = if plain_text {
-        Vec::new()
-    } else {
+        .filter(|_| !plain_text || text.is_none())
+        .and_then(|source| {
+            clipboard::decode_fragment(source, context.schema, context.resource_limits)
+        })
+        .unwrap_or_default();
+    let fallback = std::iter::once_with(|| {
+        fallback_slice(&context, document, html.as_deref(), allow_base64_images)
+    })
+    .flatten();
+    let mut representations = fragment.slice.into_iter().chain(fallback).peekable();
+    let pasted_text = text.or(fragment.text).or_else(|| {
         representations
-            .into_iter()
-            .filter_map(|slice| usable_slice(slice, filter.as_ref(), allow_base64_images))
-            .collect()
-    };
-    let pasted_text = text.or(fragment_text).or(derived_text);
+            .peek()
+            .map(|slice| clipboard::readable_text(&slice.document, context.schema))
+    });
+    let mut slices = (!plain_text)
+        .then_some(representations)
+        .into_iter()
+        .flatten()
+        .filter_map(|slice| usable_slice(slice, filter, allow_base64_images));
+    // Table paste compares rich representations before trying ordinary replacements.
+    let mut table_slices = Vec::new();
     if let Some(anchor) = super::tables::outer_paste_anchor(&context, &selection)? {
+        table_slices.extend(slices.by_ref());
         if let Some(matrix) = pasted_matrix(
             &context,
             &selection,
-            &slices,
+            &table_slices,
             pasted_text.as_deref(),
-            filter.as_ref(),
+            filter,
         )? {
             let planned = match moved_cells {
                 None => super::tables::paste_matrix(&context, &anchor, &selection, matrix)?,
@@ -408,7 +414,7 @@ fn plan_at_selection(
             position,
         )
     });
-    for slice in slices {
+    for slice in table_slices.into_iter().chain(slices) {
         let slice = if pastes_into_a_cell {
             slice.with_tables_flattened(context.schema)
         } else {
@@ -427,7 +433,7 @@ fn plan_at_selection(
             return Ok(transaction);
         }
     }
-    let Some(text) = filtered_text(&context, pasted_text.as_deref(), filter.as_ref())? else {
+    let Some(text) = filtered_text(&context, pasted_text.as_deref(), filter)? else {
         return Ok(CommandPlan::NotApplicable);
     };
     if matches!(selection, Selection::Text { .. }) {

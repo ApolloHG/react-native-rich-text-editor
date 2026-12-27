@@ -739,7 +739,7 @@ impl YrsDocumentEngine {
         let stored_marks = restored
             .stored_marks
             .as_deref()
-            .map(|marks| yrs_engine::derived_state::canonical_marks(marks, &self.schema));
+            .map(|marks| crate::schema::canonical_marks(marks, &self.schema));
         let state = DerivedStateCache::initialize_history(
             document,
             canonical_artifact,
@@ -797,7 +797,7 @@ impl YrsDocumentEngine {
     /// Production probe: the exact outbound Update-v1 length the next history
     /// pop would capture and reserve (`None` when nothing can pop). The pop
     /// path's conservative bound is this exact captured length.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(crate) fn probe_history_pop_outbound_bytes(
         &self,
         request_id: u64,

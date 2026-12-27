@@ -3,7 +3,9 @@
     reason = "SessionError is the established unboxed FFI and session error envelope"
 )]
 
-use crate::boundary::{BoundaryError, BoundedInput, InputKind, ResourceLimits};
+use crate::boundary::{BoundaryError, ResourceLimits};
+#[cfg(test)]
+use crate::boundary::{BoundedInput, InputKind};
 use crate::yrs_engine::{
     DocumentSnapshot, EditingLimits, EngineRenderState, OperationError, YrsDocumentEngine,
     YrsEngineError,
@@ -36,6 +38,7 @@ pub(crate) enum TransportState {
     Handshaking,
     Synchronized,
     Incompatible,
+    #[cfg_attr(not(test), expect(dead_code, reason = "reserved transport wire state"))]
     Destroying,
     Destroyed,
 }
@@ -95,13 +98,14 @@ pub(crate) struct SessionPolicy {
     input_filter: Option<String>,
     pub(crate) input_rules: crate::input_rules::InputRules,
     /// Cache invalid patterns too, so each request returns the same CONFIG_INVALID error.
-    input_filter_regex: std::sync::OnceLock<Result<regex::Regex, String>>,
+    input_filter_regex: std::sync::OnceLock<crate::input_rules::CompiledInputFilter>,
     allow_base64_images: bool,
 }
 
 /// Lifecycle owned by the session until adds transaction translation.
 pub(crate) struct NativeBridgeLifecycle {
     active: bool,
+    #[cfg(test)]
     lifecycle_test_calls: usize,
 }
 
@@ -112,6 +116,7 @@ pub(crate) struct CollaborationLifecycle {
     /// The state machine is the single writer of the transport state.
     transport: crate::collaboration_runtime::state::TransportStateMachine,
     runtime: Option<crate::collaboration_runtime::CollaborationRuntime>,
+    #[cfg(test)]
     lifecycle_test_teardowns: usize,
 }
 
@@ -143,8 +148,13 @@ include!("session/content.rs");
 include!("session/collaboration.rs");
 
 impl SessionPolicy {
-    pub(crate) fn clipboard_options(&self) -> (bool, Option<String>) {
-        (self.allow_base64_images, self.input_filter.clone())
+    pub(crate) fn clipboard_options(
+        &self,
+    ) -> (bool, Option<crate::input_rules::CompiledInputFilter>) {
+        (
+            self.allow_base64_images,
+            self.compiled_input_filter().cloned(),
+        )
     }
 
     pub(crate) fn from_config(config: &EditorSessionConfig) -> Self {
@@ -164,11 +174,14 @@ impl SessionPolicy {
     }
 
     pub(crate) fn input_filter_regex(&self) -> Option<Result<&regex::Regex, String>> {
+        self.compiled_input_filter()
+            .map(|filter| filter.as_deref().map_err(Clone::clone))
+    }
+
+    fn compiled_input_filter(&self) -> Option<&crate::input_rules::CompiledInputFilter> {
         self.input_filter.as_deref().map(|pattern| {
             self.input_filter_regex
-                .get_or_init(|| regex::Regex::new(pattern).map_err(|error| error.to_string()))
-                .as_ref()
-                .map_err(Clone::clone)
+                .get_or_init(|| crate::input_rules::compile_input_filter(pattern))
         })
     }
 }
@@ -248,7 +261,10 @@ impl CollaborationLifecycle {
                 }
                 self.transport.teardown_destroyed();
                 self.runtime = None;
-                self.lifecycle_test_teardowns += 1;
+                #[cfg(test)]
+                {
+                    self.lifecycle_test_teardowns += 1;
+                }
             }
         }
     }

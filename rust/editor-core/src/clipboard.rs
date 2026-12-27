@@ -225,11 +225,17 @@ pub(crate) fn node_text(node: &Node, schema: &Schema) -> String {
         .join(if block_children { LINE_BREAK_TEXT } else { "" })
 }
 
-pub(crate) fn decode(
+#[derive(Default)]
+pub(crate) struct DecodedFragment {
+    pub slice: Option<ClipboardSlice>,
+    pub text: Option<String>,
+}
+
+pub(crate) fn decode_fragment(
     source: &str,
     schema: &Schema,
     limits: &ResourceLimits,
-) -> Option<ClipboardSlice> {
+) -> Option<DecodedFragment> {
     if source.len() > limits.max_input_bytes {
         return None;
     }
@@ -248,6 +254,13 @@ pub(crate) fn decode(
     if value.get("version")?.as_u64()? != 1 {
         return None;
     }
+    Some(DecodedFragment {
+        slice: decode_slice(value, schema, limits),
+        text: value.get("text").and_then(Value::as_str).map(str::to_owned),
+    })
+}
+
+fn decode_slice(value: &Value, schema: &Schema, limits: &ResourceLimits) -> Option<ClipboardSlice> {
     let open_start = usize::try_from(value.get("openStart")?.as_u64()?).ok()?;
     let open_end = usize::try_from(value.get("openEnd")?.as_u64()?).ok()?;
     let wire_document = value.get("document")?;
@@ -280,26 +293,6 @@ pub(crate) fn decode(
         open_start,
         open_end,
     })
-}
-
-pub(crate) fn fragment_text(source: &str, limits: &ResourceLimits) -> Option<String> {
-    if source.len() > limits.max_input_bytes {
-        return None;
-    }
-    let value = crate::boundary::parse_json_value_stack_safe(
-        source,
-        limits
-            .max_document_depth
-            .saturating_mul(4)
-            .saturating_add(16),
-        limits.max_document_depth,
-        "DOCUMENT_LIMIT_EXCEEDED",
-        "DOCUMENT_INVALID",
-    )
-    .ok()?;
-    let value = value.as_value();
-    (value.get("version")?.as_u64()? == 1).then_some(())?;
-    value.get("text")?.as_str().map(str::to_owned)
 }
 
 fn join_edges(
@@ -517,6 +510,10 @@ pub(crate) fn replacement(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn decode(source: &str, schema: &Schema, limits: &ResourceLimits) -> Option<ClipboardSlice> {
+        decode_fragment(source, schema, limits)?.slice
+    }
     use crate::schema::presets::tiptap_schema;
     use crate::serialize::{from_prosemirror_json, UnknownTypeMode};
     use serde_json::json;

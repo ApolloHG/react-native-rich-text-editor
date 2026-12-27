@@ -269,6 +269,7 @@ impl CollaborationLimits {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn set_for_test(&mut self, field: &str, value: usize) {
         match field {
             "maxFramesPerMessage" => self.max_frames_per_message = value,
@@ -318,6 +319,7 @@ pub(crate) struct EditorSessionConfig {
     pub(crate) allow_base64_images: bool,
 }
 
+#[cfg(test)]
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct RoomInitializationEnvelope {
@@ -326,6 +328,7 @@ struct RoomInitializationEnvelope {
     snapshot: Option<DocumentSnapshot>,
 }
 
+#[cfg(test)]
 impl EditorSessionConfig {
     pub(crate) fn room_from_json(input: &str) -> Result<Self, SessionError> {
         let limits = ResourceLimits::default();
@@ -353,10 +356,7 @@ impl EditorSessionConfig {
             allow_base64_images: false,
         })
     }
-}
 
-#[cfg(test)]
-impl EditorSessionConfig {
     pub(crate) fn local_for_test() -> Self {
         Self {
             schema_json: None,

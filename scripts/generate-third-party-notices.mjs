@@ -90,7 +90,7 @@ function noticeFiles(directory) {
 }
 
 function fencedText(text) {
-    const normalized = text.replace(/\r\n?/g, '\n').trimEnd();
+    const normalized = text.replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').trimEnd();
     const runs = normalized.match(/`+/g) ?? [];
     const fence = '`'.repeat(Math.max(minimumFenceLength, ...runs.map(run => run.length + 1)));
     return `${fence}text\n${normalized}\n${fence}`;

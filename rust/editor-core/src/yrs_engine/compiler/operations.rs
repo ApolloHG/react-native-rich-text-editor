@@ -190,9 +190,7 @@ impl OperationCompiler<'_> {
                     if operation_changed && !text.is_empty() && operation_at_caret =>
                 {
                     if let Some(effective) = current.as_ref() {
-                        if yrs_engine::derived_state::canonical_marks(marks, context.schema)
-                            != *effective
-                        {
+                        if crate::schema::canonical_marks(marks, context.schema) != *effective {
                             *current = None;
                         }
                     }
@@ -217,10 +215,8 @@ impl OperationCompiler<'_> {
                     if current.is_none() {
                         let inherited = inherited_marks.take().unwrap_or_default();
                         if !inherited.is_empty() {
-                            *current = Some(yrs_engine::derived_state::canonical_marks(
-                                &inherited,
-                                context.schema,
-                            ));
+                            *current =
+                                Some(crate::schema::canonical_marks(&inherited, context.schema));
                         }
                     }
                     split_at_caret_kept_stored_marks = true;

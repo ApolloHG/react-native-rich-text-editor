@@ -777,6 +777,7 @@ impl YrsDocumentEngine {
     /// owner of the pending bytes themselves; the collaboration runtime
     /// charges this figure against its configured ceilings without ever
     /// holding a second payload copy.
+    #[cfg(any(test, feature = "table-interop"))]
     pub fn pending_remote_dependency_bytes(&self) -> usize {
         self.quarantined_remote_update
             .as_deref()

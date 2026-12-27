@@ -512,7 +512,7 @@ impl DerivedStateCache {
                 .node(block_node.node_type())
                 .is_some_and(|spec| matches!(spec.role, NodeRole::TextBlock))
             || crate::transform::validate_input_mark_set(edit.marks, schema).is_err()
-            || super::canonical_marks(edit.marks, schema) != edit.marks
+            || crate::schema::canonical_marks(edit.marks, schema) != edit.marks
         {
             return None;
         }
@@ -607,7 +607,7 @@ impl DerivedStateCache {
             return None;
         }
         crate::transform::validate_input_mark_set(edit.marks, schema).ok()?;
-        if super::canonical_marks(edit.marks, schema) != edit.marks {
+        if crate::schema::canonical_marks(edit.marks, schema) != edit.marks {
             return None;
         }
         let step = if edit.text.is_empty() {

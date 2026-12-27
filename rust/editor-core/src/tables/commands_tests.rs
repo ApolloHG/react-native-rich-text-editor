@@ -1449,13 +1449,16 @@ fn an_insertion_envelope_defaults_to_three_by_three_with_a_header_row() {
     )
     .expect("a bare insertion envelope parses");
 
+    let TypedCommand::Table(table) = command else {
+        panic!("expected a table insertion, got {command:?}");
+    };
     assert_eq!(
-        command,
-        TypedCommand::Table(TableCommand::InsertTable {
+        table,
+        TableCommand::InsertTable {
             rows: DEFAULT_INSERTED_TABLE_ROWS,
             columns: DEFAULT_INSERTED_TABLE_COLUMNS,
             with_header_row: DEFAULT_INSERTED_TABLE_HEADER_ROW,
-        }),
+        },
     );
 }
 
@@ -1627,9 +1630,13 @@ fn every_table_command_discriminant_round_trips_through_its_envelope() {
     );
     for command in commands {
         let payload = envelope_payload(command);
+        let parsed =
+            crate::native_transaction_bridge::table_command_envelope_for_test(&payload.to_string());
+        let Ok(TypedCommand::Table(table)) = parsed else {
+            panic!("expected a table command for {payload}, got {parsed:?}");
+        };
         assert_eq!(
-            crate::native_transaction_bridge::table_command_envelope_for_test(&payload.to_string()),
-            Ok(TypedCommand::Table(command)),
+            table, command,
             "{payload} must parse back to the command that produced it",
         );
     }

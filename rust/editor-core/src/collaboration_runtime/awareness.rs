@@ -628,6 +628,7 @@ impl CollaborationRuntime {
     }
 
     /// The retained desired local awareness state, if any.
+    #[cfg(test)]
     pub(crate) fn desired_awareness(&self) -> Option<&Value> {
         self.awareness.desired_state.as_ref()
     }

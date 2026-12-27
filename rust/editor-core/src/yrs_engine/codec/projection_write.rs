@@ -250,11 +250,7 @@ fn attrs_to_marks(
     marks.sort_by(|left, right| {
         let left_name = left.get("type").and_then(Value::as_str).unwrap_or("");
         let right_name = right.get("type").and_then(Value::as_str).unwrap_or("");
-        schema
-            .mark_rank(left_name)
-            .unwrap_or(usize::MAX)
-            .cmp(&schema.mark_rank(right_name).unwrap_or(usize::MAX))
-            .then_with(|| left_name.cmp(right_name))
+        schema.compare_mark_names(left_name, right_name)
     });
     Ok(marks)
 }

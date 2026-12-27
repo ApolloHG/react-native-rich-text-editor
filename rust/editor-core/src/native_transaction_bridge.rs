@@ -935,10 +935,7 @@ fn apply_input_filter(
             format!("invalid input filter pattern: {message}"),
         )
     })?;
-    let filtered: String = text
-        .chars()
-        .filter(|character| regex.is_match(&character.to_string()))
-        .collect();
+    let filtered = crate::input_rules::filter_input_text(text, Some(regex));
     Ok((!filtered.is_empty()).then_some(filtered))
 }
 

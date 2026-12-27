@@ -113,24 +113,16 @@ pub(crate) fn apply_step_canonical_marks(
 }
 
 pub(crate) fn canonicalize_yrs_document(document: &Document, schema: &Schema) -> Document {
-    fn compare_marks(left: &Mark, right: &Mark, schema: &Schema) -> std::cmp::Ordering {
-        schema
-            .mark_rank(left.mark_type())
-            .unwrap_or(usize::MAX)
-            .cmp(&schema.mark_rank(right.mark_type()).unwrap_or(usize::MAX))
-            .then_with(|| left.mark_type().cmp(right.mark_type()))
-    }
-
     fn is_canonical_node(root: &Node, schema: &Schema) -> bool {
         let mut pending = vec![root];
         while let Some(node) = pending.pop() {
             #[cfg(test)]
             crate::yrs_engine::observability::record_canonical_identity_predicate_node_visited();
-            if node
-                .marks()
-                .windows(2)
-                .any(|marks| compare_marks(&marks[0], &marks[1], schema).is_gt())
-            {
+            if node.marks().windows(2).any(|marks| {
+                schema
+                    .compare_mark_names(marks[0].mark_type(), marks[1].mark_type())
+                    .is_gt()
+            }) {
                 return false;
             }
             let Some(content) = node.content() else {
@@ -166,8 +158,7 @@ pub(crate) fn canonicalize_yrs_document(document: &Document, schema: &Schema) ->
             match frame {
                 Frame::Visit(node) => {
                     if let Some(text) = node.text_str() {
-                        let mut marks = node.marks().to_vec();
-                        marks.sort_by(|left, right| compare_marks(left, right, schema));
+                        let marks = crate::schema::canonical_marks(node.marks(), schema);
                         built.push(Node::text(text.to_string(), marks));
                     } else if let Some(content) = node.content() {
                         frames.push(Frame::Build(node, content.child_count()));

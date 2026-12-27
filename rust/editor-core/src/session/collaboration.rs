@@ -435,6 +435,7 @@ impl EditorSession {
     }
 
     /// The retained desired local awareness state, if any.
+    #[cfg(test)]
     pub(crate) fn desired_awareness(&self) -> Result<Option<serde_json::Value>, SessionError> {
         let runtime = self
             .collaboration
@@ -485,6 +486,7 @@ impl EditorSession {
 
     /// Engine-owned retained dependency bytes plus the runtime's charged
     /// work units (`0` work without an attached runtime by construction).
+    #[cfg(test)]
     pub(crate) fn remote_dependency_accounting(&self) -> (usize, u64) {
         let work = self.collaboration.runtime.as_ref().map_or(
             0,
@@ -492,7 +494,10 @@ impl EditorSession {
         );
         (self.engine.pending_remote_dependency_bytes(), work)
     }
+}
 
+#[cfg(test)]
+impl EditorSession {
     /// Test-only collaboration-limit override by wire field name, mirroring
     /// the outbox `set_ceilings_for_test` idiom for exact/one-over receive
     /// ceiling coverage.
@@ -500,7 +505,6 @@ impl EditorSession {
         self.collaboration.limits.set_for_test(field, value);
     }
 
-    #[cfg(test)]
     pub(crate) fn collaboration_limits(&self) -> &CollaborationLimits {
         &self.collaboration.limits
     }

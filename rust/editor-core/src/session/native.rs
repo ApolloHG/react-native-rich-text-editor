@@ -16,6 +16,7 @@ impl EditorSession {
             input_rule_undo: None,
             native_bridge: NativeBridgeLifecycle {
                 active: true,
+                #[cfg(test)]
                 lifecycle_test_calls: 0,
             },
             document_state,
@@ -26,6 +27,7 @@ impl EditorSession {
                     transport_state,
                 ),
                 runtime: None,
+                #[cfg(test)]
                 lifecycle_test_teardowns: 0,
             },
             position_epochs: crate::position_epoch::PositionEpochStore::new(
@@ -254,8 +256,7 @@ impl EditorSession {
                 "the document engine is not ready",
             )
         })?;
-        let projection =
-            std::sync::Arc::new(
+        let projection = std::sync::Arc::new(
             crate::ffi_v2::render::root_projection(&self.engine, None)?.into_retained(),
         );
         self.retain_native_render_cursor(owner_id, document_revision, blocks, projection);

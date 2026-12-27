@@ -23,7 +23,7 @@ pub(crate) fn insertion_marks(
     } else {
         crate::editor_state::marks_across_range(document, schema, position, end)
     };
-    super::canonical_marks(&marks, schema)
+    crate::schema::canonical_marks(&marks, schema)
 }
 
 pub(crate) fn plan_insert_text(

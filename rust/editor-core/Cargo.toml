@@ -15,13 +15,13 @@ crate-type = ["lib", "staticlib", "cdylib"]
 name = "editor_core"
 
 [dependencies]
-uniffi = "0.29"
+uniffi = { version = "0.29", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value", "unbounded_depth", "float_roundtrip"] }
 serde_stacker = "0.1"
 stacker = "0.1"
 smallvec = "1.13"
-scraper = "0.21"
+scraper = { version = "0.21", default-features = false }
 cssparser = "0.34"
 html5ever = "0.29.1"
 ego-tree = "0.9"
@@ -37,7 +37,6 @@ proptest = "1"
 
 [build-dependencies]
 cc = "1"
-uniffi = { version = "0.29", features = ["build"] }
 
 [[bin]]
 name = "uniffi-bindgen"
@@ -46,8 +45,7 @@ required-features = ["cli"]
 
 [features]
 default = []
-cli = ["uniffi/cli"]
-crdt = [] # Phase 2
+cli = ["uniffi/cli", "uniffi/cargo-metadata"]
 table-interop = ["yrs/history-audit"]
 
 [[example]]

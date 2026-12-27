@@ -46,7 +46,9 @@ fn legacy_error_domain(code: &str) -> ErrorDomain {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OperationFailureClass {
     ExistingStableCode,
+    #[cfg_attr(not(test), expect(dead_code, reason = "reserved wire error mapping"))]
     DeterministicOperationLimit,
+    #[cfg_attr(not(test), expect(dead_code, reason = "reserved wire error mapping"))]
     DeterministicDocumentLimit,
     AllocationOrReservation,
 }
@@ -110,6 +112,7 @@ impl SessionError {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn lifecycle(error: YrsEngineError) -> Self {
         Self::from_engine_error(error, ErrorDomain::Lifecycle)
     }

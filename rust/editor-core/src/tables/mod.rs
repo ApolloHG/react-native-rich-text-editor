@@ -1,10 +1,8 @@
 pub(crate) mod admission;
-#[allow(dead_code)]
 pub(crate) mod command_context;
 pub(crate) mod commands;
 pub(crate) mod interchange;
 pub(crate) mod mutation_guard;
-#[allow(dead_code)]
 pub(crate) mod normalize;
 pub(crate) mod paste;
 pub(crate) mod projection;

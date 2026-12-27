@@ -4,6 +4,15 @@ pub(crate) fn is_task_list_type(list_type: &str) -> bool {
     list_type.to_ascii_lowercase().contains("task")
 }
 
+pub(crate) fn canonical_marks(
+    marks: &[crate::model::Mark],
+    schema: &Schema,
+) -> Vec<crate::model::Mark> {
+    let mut marks = marks.to_vec();
+    schema.sort_marks(&mut marks);
+    marks
+}
+
 impl Schema {
     fn candidate_names_for_symbol<'a>(&'a self, symbol: &'a str) -> impl Iterator<Item = &'a str> {
         self.nodes
@@ -44,6 +53,17 @@ impl Schema {
     /// Look up a mark spec by name.
     pub fn mark(&self, name: &str) -> Option<&MarkSpec> {
         self.marks.get(name)
+    }
+
+    pub(crate) fn compare_mark_names(&self, left: &str, right: &str) -> std::cmp::Ordering {
+        self.mark_rank(left)
+            .unwrap_or(usize::MAX)
+            .cmp(&self.mark_rank(right).unwrap_or(usize::MAX))
+            .then_with(|| left.cmp(right))
+    }
+
+    pub(crate) fn sort_marks(&self, marks: &mut [crate::model::Mark]) {
+        marks.sort_by(|left, right| self.compare_mark_names(left.mark_type(), right.mark_type()));
     }
 
     /// Return the ProseMirror schema rank for a mark type.

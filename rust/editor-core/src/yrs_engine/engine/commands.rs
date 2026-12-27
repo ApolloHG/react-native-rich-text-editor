@@ -804,7 +804,7 @@ impl YrsDocumentEngine {
     /// Production probe: the conservative outbound bound one planned command
     /// would reserve; `None` when the command is not applicable or lowers to
     /// a selection-only plan (which reserves nothing).
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(crate) fn probe_command_outbound_upper_bound(
         &self,
         request_id: u64,

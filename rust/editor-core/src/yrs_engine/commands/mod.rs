@@ -23,7 +23,7 @@ pub(crate) use tables::TableCommandSurface;
 
 const TABLE_ACTION_ORIGIN_FIELD: &str = "origin";
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub enum TypedCommand {
     InputRule(std::sync::Arc<crate::command_planner::MarkCommandPlan>),
     InsertText {
@@ -42,7 +42,7 @@ pub enum TypedCommand {
         text: Option<String>,
         plain_text: bool,
         allow_base64_images: bool,
-        input_filter: Option<String>,
+        input_filter: Option<crate::input_rules::CompiledInputFilter>,
         cell_drop: Option<TableCellDrop>,
     },
     SplitBlock,
@@ -57,7 +57,7 @@ pub enum TypedCommand {
         markdown: String,
         flavor: crate::serialize::MarkdownFlavor,
         allow_base64_images: bool,
-        input_filter: Option<String>,
+        input_filter: Option<crate::input_rules::CompiledInputFilter>,
     },
     ToggleMark {
         mark_type: String,
