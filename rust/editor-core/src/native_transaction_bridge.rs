@@ -118,7 +118,7 @@ impl<'session> NativeTransactionBridge<'session> {
             }
         }
         let document_revision_before = self.session.engine.revision();
-        let current_undo = self.session.input_rule_undo.as_ref().filter(|undo| {
+        let undo_applies = self.session.input_rule_undo.as_ref().is_some_and(|undo| {
             !resolved.fallback
                 && undo.applies(
                     envelope.owner_id,
@@ -127,16 +127,17 @@ impl<'session> NativeTransactionBridge<'session> {
                     resolved.head,
                 )
         });
-        let reversal = current_undo
-            .filter(|_| {
-                matches!(
-                    envelope.intent,
-                    NativeIntentEnvelope::UndoInputRule { .. }
-                        | NativeIntentEnvelope::DeleteBackward { .. }
-                )
-            })
-            .map(|undo| undo.inverse.clone());
-        let selection_echo = selection_only && current_undo.is_some();
+        let reversal = match envelope.intent {
+            NativeIntentEnvelope::UndoInputRule { .. }
+            | NativeIntentEnvelope::DeleteBackward { .. }
+                if undo_applies =>
+            {
+                // A rejected restoration must not intercept the next backspace.
+                self.session.input_rule_undo.take().map(|undo| undo.inverse)
+            }
+            _ => None,
+        };
+        let selection_echo = selection_only && undo_applies;
         let mut inverse = None;
         let mut behavior_applied = false;
         let outcome = match envelope.intent {

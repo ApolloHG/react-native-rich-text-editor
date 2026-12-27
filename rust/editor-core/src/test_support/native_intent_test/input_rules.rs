@@ -682,6 +682,20 @@ fn max_length_is_checked_on_the_result_and_also_on_backspace_reversal() {
     assert_eq!(error.limit, Some(2));
     assert_eq!(error.actual, Some(6));
     assert_eq!(session_audit(&session), before);
+
+    applied(
+        &mut session,
+        FIRST_PLANNING_REQUEST + 2,
+        (2, 2),
+        json!({"type":"deleteBackward"}),
+    );
+    let remaining = marked("h", json!([{"type":"bold"}]));
+    assert_eq!(
+        session.engine.document_json().unwrap(),
+        doc(json!([paragraph(json!([remaining]))])),
+        "the next backspace must delete one character without retrying the rejected reversal"
+    );
+    assert_eq!(caret(&session), 1);
 }
 
 #[test]
