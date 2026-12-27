@@ -1017,6 +1017,38 @@ fn input_rules_are_validated_and_schema_bound_at_creation() {
 }
 
 #[test]
+fn behavior_rules_are_bounded_and_schema_checked_before_creation() {
+    let config = |rules: serde_json::Value| {
+        json!({
+            "initialization":{"type":"localEmpty"}, "policy":{"behaviorRules":rules}
+        })
+    };
+    let pair = json!({"kind":"pair","open":"(","close":")"});
+    let id = create_editor(config(
+        json!([pair.clone(),{"kind":"command","command":"splitBlock","action":{"type":"block"}}]),
+    ));
+    assert!(super::editor::editor_v2_destroy(id).error.is_none());
+    for invalid in [
+        json!(null),
+        json!([{"kind":"command","command":"deleteBackward","action":{"type":"block","extra":1}}]),
+        json!([{"kind":"command","command":"missing","action":{"type":"block"}}]),
+        json!([{"kind":"command","command":"splitBlock","nodeType":"text","action":{"type":"block"}}]),
+        json!([{"kind":"command","command":"splitBlock","action":{"type":"redirect","command":"setMark"}}]),
+        json!([{"kind":"paste","find":"","replace":"x"}]),
+        json!([{"kind":"pasteNode","match":"https?://.+","nodeType":"paragraph","attr":"url"}]),
+        json!([{"kind":"pair","open":"xx","close":"x"}]),
+        json!([{"kind":"pair","open":"\n","close":"x"}]),
+        json!(vec![pair; 33]),
+    ] {
+        let error = create_error_from_json(config(invalid.clone()).to_string());
+        assert_eq!(
+            error.code, "CONFIG_INVALID",
+            "refusing {invalid}: {error:?}"
+        );
+    }
+}
+
+#[test]
 fn auto_link_is_opt_in_and_runs_on_filtered_local_input_only() {
     use crate::native_transaction_bridge::native_bridge_test_support::session_audit;
     const URL: &str = "https://example.org";

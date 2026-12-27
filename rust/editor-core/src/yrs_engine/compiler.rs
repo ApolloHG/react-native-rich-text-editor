@@ -356,9 +356,16 @@ pub(crate) struct PreparedSemanticContext<'a> {
     pub schema_fingerprint: &'a str,
 }
 
-struct SemanticCompilationShortcuts<'a> {
+struct SemanticCompilationOptions<'a> {
     prepared: Option<PreparedSemanticContext<'a>>,
     localized: Option<LocalizedSemanticCompilation>,
+    work: &'a mut super::editing_limits::CheckedWork,
+}
+
+#[derive(Default)]
+pub(super) struct PreviewBudget {
+    input_bytes: usize,
+    work: super::editing_limits::CheckedWork,
 }
 
 pub(super) fn compile_transaction_with_view(
@@ -366,17 +373,34 @@ pub(super) fn compile_transaction_with_view(
     transaction: TypedTransaction,
     cached_view: Option<CachedCompilationView<'_>>,
 ) -> OperationResult<CompiledTransaction> {
-    admit_transaction_envelope(context, &transaction)?;
-    compile_transaction_impl(
+    compile_preview(
         context,
         &transaction,
-        None,
-        None,
-        None,
         cached_view,
-        SemanticCompilationShortcuts {
+        None,
+        &mut PreviewBudget::default(),
+    )
+}
+
+pub(super) fn compile_preview(
+    context: CompilationContext<'_>,
+    transaction: &TypedTransaction,
+    cached_view: Option<CachedCompilationView<'_>>,
+    stored_marks: Option<StoredMarksCompilationContext<'_>>,
+    budget: &mut PreviewBudget,
+) -> OperationResult<CompiledTransaction> {
+    input_limits::admit_preview(context, transaction, budget)?;
+    compile_transaction_impl(
+        context,
+        transaction,
+        None,
+        None,
+        stored_marks,
+        cached_view,
+        SemanticCompilationOptions {
             prepared: None,
             localized: None,
+            work: &mut budget.work,
         },
     )
 }

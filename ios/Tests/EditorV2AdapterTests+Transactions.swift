@@ -155,6 +155,24 @@ extension EditorV2AdapterTests {
         XCTAssertEqual(renderedText(undone), "ab")
     }
 
+    func testBehaviorOutcomeRequiresExactBoolean() throws {
+        let adapter = makeAdapter()
+        let unchanged = try XCTUnwrap(adapter.parseMutationOutcome(#"{"type":"notApplicable"}"#))
+        XCTAssertFalse(unchanged.behaviorApplied)
+        let blocked = try XCTUnwrap(adapter.parseMutationOutcome(#"{"type":"notApplicable","behaviorApplied":true}"#))
+        XCTAssertTrue(blocked.behaviorApplied)
+        let forwarded = try XCTUnwrap(adapter.parseMutationOutcome(
+            #"{"type":"transaction","changed":true,"documentRevision":"2","behaviorApplied":false}"#
+        ))
+        XCTAssertFalse(forwarded.behaviorApplied)
+        for invalid in ["0", "1", "null", #""true""#, "[]", "{}"] {
+            XCTAssertNil(adapter.parseMutationOutcome(#"{"type":"notApplicable","behaviorApplied":\#(invalid)}"#))
+            XCTAssertNil(adapter.parseMutationOutcome(
+                #"{"type":"transaction","changed":true,"documentRevision":"2","behaviorApplied":\#(invalid)}"#
+            ))
+        }
+    }
+
     func testNativeTextMutationRendersExplicitPostSelection() {
         let adapter = makeAdapter()
         _ = adapter.setContentHtml("<p>thueh</p>")

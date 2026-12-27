@@ -25,6 +25,9 @@ internal sealed interface EditorV2NativeIntentResult {
     data object Rejected : EditorV2NativeIntentResult
 }
 
+internal val EditorV2Driver?.overridesImeSelection: Boolean
+    get() = this?.pendingInputRuleCaret != null || this?.lastIntentAppliedBehavior == true
+
 /**
  * The v2 driver: the ONLY engine path for views.
  *
@@ -48,6 +51,7 @@ internal interface EditorV2Driver {
     ): EditorV2NativeIntentResult
     fun deleteScalarRangeNative(scalarFrom: Int, scalarTo: Int): EditorV2NativeIntentResult
     val pendingInputRuleCaret: Int?
+    val lastIntentAppliedBehavior: Boolean
     fun undoInputRule(caret: Int): EditorV2NativeIntentResult
     fun deleteBackwardAtSelection(anchor: Int, head: Int): String?
     fun splitBlockAt(scalarPos: Int): EditorV2SplitRender?

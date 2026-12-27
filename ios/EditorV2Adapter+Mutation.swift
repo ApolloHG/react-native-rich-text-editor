@@ -6,6 +6,7 @@ extension EditorV2Adapter {
     static let setSelectionIntentType = "setSelection"
     private static let undoInputRuleIntentType = "undoInputRule"
     private static let inputRuleAppliedKey = "inputRuleApplied"
+    private static let behaviorAppliedKey = "behaviorApplied"
 
     enum MutationKind {
         case transaction(changed: Bool, revision: UInt64)
@@ -15,13 +16,15 @@ extension EditorV2Adapter {
 
     struct MutationOutcome {
         let kind: MutationKind
+        let behaviorApplied: Bool
         let fields: [String: Any]
     }
 
     func parseMutationOutcome(_ json: String) -> MutationOutcome? {
         guard let data = json.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let type = object["type"] as? String
+              let type = object["type"] as? String,
+              let behaviorApplied = Self.exactBool(object[Self.behaviorAppliedKey] ?? false)
         else { return nil }
         let kind: MutationKind
         switch type {
@@ -40,7 +43,7 @@ extension EditorV2Adapter {
         default:
             return nil
         }
-        return MutationOutcome(kind: kind, fields: object)
+        return MutationOutcome(kind: kind, behaviorApplied: behaviorApplied, fields: object)
     }
 
     private func handleMutationError(_ error: FfiError) -> String? {
@@ -68,6 +71,7 @@ extension EditorV2Adapter {
         let selectionState: [String: Any]?
         let unappliedSelection: (anchor: UInt32, head: UInt32)?
         var inputRuleApplied = false
+        var behaviorApplied = false
         var notApplicable = false
     }
 
@@ -158,7 +162,8 @@ extension EditorV2Adapter {
                     changed: false,
                     documentChanged: false,
                     selectionState: nil,
-                    unappliedSelection: Self.intentSelection(intent),
+                    unappliedSelection: outcome.behaviorApplied ? nil : Self.intentSelection(intent),
+                    behaviorApplied: outcome.behaviorApplied,
                     notApplicable: true
                 ))
             case .transaction(let changed, let revision), .replacement(let changed, let revision):
@@ -176,10 +181,12 @@ extension EditorV2Adapter {
                     changed: changed,
                     documentChanged: documentChanged,
                     selectionState: outcome.fields["selectionState"] as? [String: Any],
-                    unappliedSelection: !changed && !inputRuleApplied && intentType != Self.commandIntentType
+                    unappliedSelection: !changed && !inputRuleApplied && !outcome.behaviorApplied
+                        && intentType != Self.commandIntentType
                         ? Self.intentSelection(intent)
                         : nil,
-                    inputRuleApplied: inputRuleApplied
+                    inputRuleApplied: inputRuleApplied,
+                    behaviorApplied: outcome.behaviorApplied
                 ))
             }
         }
@@ -361,6 +368,7 @@ extension EditorV2Adapter {
             }
             let postSelectionMirror = mirror
             let preSelection = pre
+            let adoptEngineSelection = adoptEngineSelection || outcome.behaviorApplied
             let changed: Bool
             switch outcome.kind {
             case .transaction(let didChange, let revision):
@@ -371,9 +379,10 @@ extension EditorV2Adapter {
                     lastSyncedScalarSelection = postSelectionMirror
                 }
             case .notApplicable:
-                // Nothing applicable: no commit happened; surface the current
-                // state (legacy no-op command parity) and skip the drain.
-                return refreshInternal(mirrorSelection: postSelectionMirror ?? preSelection)?.updateJSON
+                guard outcome.behaviorApplied else {
+                    return refreshInternal(mirrorSelection: postSelectionMirror ?? preSelection)?.updateJSON
+                }
+                changed = false
             case .replacement(let didChange, let revision):
                 changed = didChange
                 baseDocumentRevision = revision

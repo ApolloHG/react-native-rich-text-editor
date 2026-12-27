@@ -109,33 +109,51 @@ impl YrsDocumentEngine {
         };
         yrs_engine::commands::plan(
             yrs_engine::commands::PlanningContext {
-                request_id,
-                revision: self.revision,
-                state_revision: self.state_revision,
-                document: &state.document,
-                position_map: &state.position_map,
-                rendered_text: &state.rendered_text,
                 selection: command_selection,
                 initial_selection,
                 origin,
-                auto_link: self.auto_link,
                 stored_marks: command_stored_marks.as_deref(),
-                schema: &self.schema,
-                resource_limits: &self.resource_limits,
-                editing_limits: &self.editing_limits,
-                max_length: self.max_length,
-                yrs_state_epoch: self.yrs_state_epoch,
-                canonical_schema: &self.canonical_schema,
-                canonical_artifact: &state.canonical_artifact,
                 allow_deferred_admission: &allow_deferred_admission,
                 preparation,
                 localized_textblock_state: admits_textblock_local_intents.then_some(state),
-                compilation_view: Some(state.compilation_view()),
-                derived_state: Some(state),
                 structural_representation_only,
+                ..self.command_context(request_id, state)
             },
             command,
         )
+    }
+
+    fn command_context<'a>(
+        &'a self,
+        request_id: u64,
+        state: &'a DerivedStateCache,
+    ) -> yrs_engine::commands::PlanningContext<'a> {
+        yrs_engine::commands::PlanningContext {
+            request_id,
+            revision: self.revision,
+            state_revision: self.state_revision,
+            document: &state.document,
+            position_map: &state.position_map,
+            rendered_text: &state.rendered_text,
+            selection: &state.resolved_selection,
+            initial_selection: None,
+            origin: yrs_engine::TransactionOrigin::LocalCommand,
+            auto_link: self.auto_link,
+            stored_marks: state.stored_marks.as_deref(),
+            schema: &self.schema,
+            resource_limits: &self.resource_limits,
+            editing_limits: &self.editing_limits,
+            max_length: self.max_length,
+            yrs_state_epoch: self.yrs_state_epoch,
+            canonical_schema: &self.canonical_schema,
+            canonical_artifact: &state.canonical_artifact,
+            allow_deferred_admission: &|| false,
+            preparation: None,
+            localized_textblock_state: None,
+            compilation_view: Some(state.compilation_view()),
+            derived_state: Some(state),
+            structural_representation_only: false,
+        }
     }
 
     #[allow(dead_code)]
@@ -160,6 +178,46 @@ impl YrsDocumentEngine {
             command,
             &mut OutboundUpdateSink::from_optional_outbox(outbox),
         )
+    }
+
+    pub(crate) fn apply_command_batch_with_outbox(
+        &mut self,
+        request_id: u64,
+        commands: Vec<yrs_engine::TypedCommand>,
+        history: yrs_engine::HistoryPolicy,
+        rules: &crate::behavior_rules::BehaviorRules,
+        outbox: Option<&mut crate::collaboration_runtime::CollaborationOutbox>,
+    ) -> yrs_engine::OperationResult<Option<yrs_engine::TypedTransactionResult>> {
+        let state = self
+            .derived_state
+            .as_ref()
+            .ok_or_else(|| yrs_engine::OperationError::engine_not_ready(request_id))?;
+        let Some((mut transaction, marks)) = yrs_engine::commands::plan_batch(
+            self.command_context(request_id, state),
+            &state.relative_selection,
+            commands,
+            rules,
+        )?
+        else {
+            return Ok(None);
+        };
+        if !transaction.operations.is_empty() {
+            transaction.history_policy = history;
+        }
+        let (_, result) = self.apply_staged_operations(
+            transaction,
+            None,
+            Some(marks),
+            true,
+            &mut OutboundUpdateSink::from_optional_outbox(outbox),
+        )?;
+        result.map(Some).ok_or_else(|| {
+            yrs_engine::OperationError::engine_invariant_failed(
+                request_id,
+                None,
+                "command batch produced no result envelope",
+            )
+        })
     }
 
     pub(crate) fn apply_command_at_selection_with_outbox(
@@ -267,7 +325,7 @@ impl YrsDocumentEngine {
         ))
     }
 
-    fn resolve_selection_input_for_planning(
+    pub(crate) fn resolve_selection_input_for_planning(
         &self,
         request_id: u64,
         selection: &yrs_engine::SelectionInput,

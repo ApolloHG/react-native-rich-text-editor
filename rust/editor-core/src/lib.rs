@@ -14,6 +14,7 @@ mod android_allocator;
 
 #[cfg(feature = "table-interop")]
 mod availability_audit;
+mod behavior_rules;
 pub(crate) mod boundary;
 pub(crate) mod clipboard;
 pub(crate) mod collaboration_runtime;

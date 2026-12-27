@@ -150,11 +150,38 @@ impl YrsDocumentEngine {
         yrs_engine::TransactionCommit,
         Option<yrs_engine::TypedTransactionResult>,
     )> {
+        if transaction.operations.is_empty()
+            && transaction.history_policy == yrs_engine::HistoryPolicy::Skip
+        {
+            return self.apply_empty_skip_transaction(transaction, with_result);
+        }
+        self.apply_staged_operations(
+            transaction,
+            anchored.map(|anchor| (anchor.selection, anchor.resolved)),
+            anchored
+                .and_then(|anchor| anchor.typing_marks_after)
+                .map(|marks| yrs_engine::compiler::StoredMarksPlan::Set(Some(marks.to_vec()))),
+            with_result,
+            outbound,
+        )
+    }
+
+    pub(super) fn apply_staged_operations(
+        &mut self,
+        transaction: yrs_engine::TypedTransaction,
+        initial_selection: Option<(&yrs_engine::SelectionInput, &yrs_engine::ResolvedSelection)>,
+        stored_marks: Option<yrs_engine::compiler::StoredMarksPlan>,
+        with_result: bool,
+        outbound: &mut OutboundUpdateSink<'_>,
+    ) -> yrs_engine::OperationResult<(
+        yrs_engine::TransactionCommit,
+        Option<yrs_engine::TypedTransactionResult>,
+    )> {
         if transaction.operations.is_empty() {
-            if transaction.history_policy == yrs_engine::HistoryPolicy::Skip {
-                return self.apply_empty_skip_transaction(transaction, with_result);
+            let mut compiled = self.compile_typed_transaction(transaction)?;
+            if let Some(marks) = stored_marks {
+                compiled.stored_marks_plan = marks;
             }
-            let compiled = self.compile_typed_transaction(transaction)?;
             return self.apply_compiled_transaction_with_history(
                 compiled,
                 with_result,
@@ -181,9 +208,8 @@ impl YrsDocumentEngine {
                 )
             },
         )?;
-        if let Some(marks) = anchored.and_then(|anchor| anchor.typing_marks_after) {
-            compiled.stored_marks_plan =
-                yrs_engine::compiler::StoredMarksPlan::Set(Some(marks.to_vec()));
+        if let Some(marks) = stored_marks {
+            compiled.stored_marks_plan = marks;
         }
         self.apply_compiled_transaction_with_history_and_context(
             compiled,
@@ -191,7 +217,7 @@ impl YrsDocumentEngine {
             None,
             Some(context),
             Some(read_transaction),
-            anchored.map(|anchor| (anchor.selection, anchor.resolved)),
+            initial_selection,
             outbound,
         )
     }

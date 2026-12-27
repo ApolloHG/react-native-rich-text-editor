@@ -218,7 +218,7 @@ internal fun EditorEditText.commitNativeTextMutation(
             mutation.replacementText
         )
     }
-    if (v2Driver?.pendingInputRuleCaret == null) {
+    if (!v2Driver.overridesImeSelection) {
         restoreSelectionAfterNativeTextMutation(mutation)
     }
     if (shouldRestartInput) {

@@ -14,6 +14,11 @@ use std::time::{Duration, Instant};
 // same render/position/active-state paths the v2 render accessor uses.
 #[path = "../src/alignment.rs"]
 mod alignment;
+#[cfg(feature = "table-interop")]
+#[path = "../src/availability_audit.rs"]
+mod availability_audit;
+#[path = "../src/behavior_rules.rs"]
+mod behavior_rules;
 #[path = "../src/boundary.rs"]
 mod boundary;
 #[path = "../src/clipboard.rs"]

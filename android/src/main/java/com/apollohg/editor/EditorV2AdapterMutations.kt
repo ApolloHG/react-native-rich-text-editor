@@ -6,6 +6,7 @@ import org.json.JSONException
 import org.json.JSONObject
 
 private const val SELECTION_STATE_KEY = "selectionState"
+private const val BEHAVIOR_APPLIED_KEY = "behaviorApplied"
 private const val INPUT_RULE_APPLIED_KEY = "inputRuleApplied"
 internal const val SET_SELECTION_INTENT = "setSelection"
 internal const val UNDO_INPUT_RULE_INTENT = "undoInputRule"
@@ -61,6 +62,7 @@ internal fun EditorV2Adapter.performNativeIntent(
     intent: JSONObject,
     reportPositionEpochInvalid: Boolean = false
 ): EditorV2NativeIntentResult {
+    lastIntentAppliedBehavior = false
     if (destroyed) {
         emit(EditorV2Adapter.destroyedError())
         return EditorV2NativeIntentResult.Rejected
@@ -112,7 +114,10 @@ internal fun EditorV2Adapter.performNativeIntent(
                 pendingInputRuleCaret = null
             }
             val inputRuleApplied = exactBool(resultObject?.opt(INPUT_RULE_APPLIED_KEY) ?: false)
+            val behaviorApplied = exactBool(resultObject?.opt(BEHAVIOR_APPLIED_KEY) ?: false)
             if (resultObject == null || outcome == null || inputRuleApplied == null ||
+                behaviorApplied == null ||
+                (behaviorApplied && outcome is MutationOutcome.Replacement) ||
                 (inputRuleApplied && outcome !is MutationOutcome.Transaction)
             ) {
                 emit(
@@ -154,6 +159,7 @@ internal fun EditorV2Adapter.performNativeIntent(
                     }
                     ?: recoverNativeRender()
             } ?: return EditorV2NativeIntentResult.Rejected
+            lastIntentAppliedBehavior = behaviorApplied && nativeOwnerId == ownerId
             if (inputRuleApplied && nativeOwnerId == ownerId) {
                 pendingInputRuleCaret = cachedAuthoritativeScalarSelection
                     ?.takeIf { it[0] == it[1] }?.first()
@@ -194,6 +200,7 @@ internal fun EditorV2Adapter.performMutation(
     call: () -> EditorV2CallResult<String>
 ): String? {
     pendingInputRuleCaret = null
+    lastIntentAppliedBehavior = false
     if (destroyed) {
         emit(EditorV2Adapter.destroyedError())
         return null
@@ -343,6 +350,7 @@ internal fun EditorV2Adapter.performHistoryMutation(
     call: (String) -> EditorV2CallResult<String>
 ): String? {
     pendingInputRuleCaret = null
+    lastIntentAppliedBehavior = false
     if (destroyed) {
         emit(EditorV2Adapter.destroyedError())
         return null

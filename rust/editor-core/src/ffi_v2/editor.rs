@@ -262,6 +262,8 @@ struct PolicyEnvelope {
     #[serde(default, deserialize_with = "deserialize_non_null_option")]
     input_rules: Option<crate::input_rules::InputRulesConfig>,
     #[serde(default, deserialize_with = "deserialize_non_null_option")]
+    behavior_rules: Option<crate::behavior_rules::BehaviorRulesConfig>,
+    #[serde(default, deserialize_with = "deserialize_non_null_option")]
     allow_base64_images: Option<bool>,
 }
 

@@ -15,24 +15,14 @@ use crate::tables::types::TableError;
 use crate::tables::TableRoles;
 use crate::yrs_engine::{OperationError, OperationResult};
 
-const MAX_INPUT_BYTES_FIELD: &str = "maxInputBytes";
 const PARAGRAPH_HTML_TAG: &str = "p";
 const PARAGRAPH_NODE: &str = "paragraph";
 
 fn filter_node(node: &Node, filter: Option<&regex::Regex>, allow_base64: bool) -> Option<Node> {
     let safe_url = |value: &serde_json::Value| {
-        let Some(url) = value.as_str() else {
-            return true;
-        };
-        let compact: String = url
-            .chars()
-            .filter(|c| !c.is_ascii_whitespace() && !c.is_control())
-            .flat_map(char::to_lowercase)
-            .collect();
-        !compact.starts_with("javascript:")
-            && !compact.starts_with("vbscript:")
-            && (!compact.starts_with("data:")
-                || (allow_base64 && compact.starts_with("data:image/")))
+        value
+            .as_str()
+            .is_none_or(|url| clipboard::is_safe_url(url, allow_base64))
     };
     if node
         .attrs()
@@ -116,7 +106,7 @@ fn filtered_text(
         return Err(OperationError::document_limit_exceeded(
             context.request_id,
             None,
-            MAX_INPUT_BYTES_FIELD,
+            clipboard::MAX_INPUT_BYTES_FIELD,
             context.resource_limits.max_input_bytes as u64,
             text.len() as u64,
         ));

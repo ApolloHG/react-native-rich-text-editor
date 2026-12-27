@@ -22,6 +22,7 @@
     reason = "SessionError is the established unboxed six-domain boundary envelope"
 )]
 
+use crate::behavior_rules::BehaviorOutcome;
 use std::collections::HashMap;
 
 use crate::boundary::{
@@ -107,7 +108,7 @@ impl<'session> NativeTransactionBridge<'session> {
             .position_map()
             .ok_or_else(|| operation_error(OperationError::engine_not_ready(envelope.request_id)))?
             .total_scalars();
-        let selection = scalar_selection(resolved.anchor, resolved.head, scalar_limit);
+        let mut selection = scalar_selection(resolved.anchor, resolved.head, scalar_limit);
         let request_id = envelope.request_id;
         let selection_only = matches!(envelope.intent, NativeIntentEnvelope::SetSelection { .. });
         if !selection_only {
@@ -137,6 +138,7 @@ impl<'session> NativeTransactionBridge<'session> {
             .map(|undo| undo.inverse.clone());
         let selection_echo = selection_only && current_undo.is_some();
         let mut inverse = None;
+        let mut behavior_applied = false;
         let outcome = match envelope.intent {
             NativeIntentEnvelope::UndoInputRule { .. } if reversal.is_none() => {
                 NativeBridgeOutcome::NotApplicable
@@ -225,7 +227,7 @@ impl<'session> NativeTransactionBridge<'session> {
                             .map_err(operation_error)?;
                         typed_outcome(request_id, result)?
                     }
-                    Some(mut intent) => {
+                    Some(mut intent) => 'dispatch: {
                         if let NativeIntentEnvelope::Command {
                             command: CommandEnvelope::ToggleTaskItemChecked { at: Some(at) },
                             ..
@@ -256,33 +258,17 @@ impl<'session> NativeTransactionBridge<'session> {
                             }
                             at.offset = target.anchor;
                         }
-                        let committed = match &intent {
-                            NativeIntentEnvelope::InsertText { text, .. }
-                                if resolved.anchor == resolved.head =>
-                            {
-                                Some(text)
-                            }
-                            NativeIntentEnvelope::ReplaceSelectionText { text, .. } => Some(text),
-                            _ => None,
-                        };
-                        let matched = if let Some(text) = committed.filter(|_| !resolved.fallback) {
-                            self.session
-                                .engine
-                                .plan_input_rule(
-                                    request_id,
-                                    &selection,
-                                    &self.session.policy.input_rules,
-                                    text,
-                                    self.session.collaboration_outbox().is_some(),
-                                )
-                                .map_err(operation_error)?
-                        } else {
-                            None
-                        };
-                        let mut command = if let Some(matched) = matched {
-                            inverse = Some(matched.inverse);
-                            TypedCommand::InputRule(matched.edit)
-                        } else if let Some(reversal) = reversal {
+                        let typing = !resolved.fallback
+                            && match &intent {
+                                NativeIntentEnvelope::InsertText { .. } => {
+                                    resolved.anchor == resolved.head
+                                }
+                                NativeIntentEnvelope::ReplaceSelectionText { .. } => true,
+                                _ => false,
+                            };
+                        let range_backspace = !self.session.policy.behavior_rules.is_empty()
+                            && intent.is_range_backspace(resolved, &self.session.engine);
+                        let mut command = if let Some(reversal) = reversal {
                             TypedCommand::InputRule(reversal)
                         } else {
                             lower_native_intent(
@@ -293,7 +279,6 @@ impl<'session> NativeTransactionBridge<'session> {
                                 &self.session.engine,
                             )?
                         };
-                        self.apply_clipboard_policy(&mut command);
                         let origin = if matches!(
                             command,
                             TypedCommand::Table(_) | TypedCommand::Paste { .. }
@@ -302,6 +287,42 @@ impl<'session> NativeTransactionBridge<'session> {
                         } else {
                             TransactionOrigin::LocalInput
                         };
+                        self.apply_clipboard_policy(&mut command);
+                        let prepared = self.prepare_command(
+                            request_id,
+                            command,
+                            (!range_backspace).then_some(&selection),
+                            typing || range_backspace,
+                        )?;
+                        behavior_applied = !matches!(prepared, BehaviorOutcome::Forward(_));
+                        let Some(mut command) = prepared.into_command() else {
+                            break 'dispatch NativeBridgeOutcome::NotApplicable;
+                        };
+                        if range_backspace && !matches!(command, TypedCommand::DeleteRange { .. }) {
+                            selection =
+                                scalar_selection(resolved.head, resolved.head, scalar_limit);
+                        }
+                        if typing {
+                            if let TypedCommand::InsertText { text }
+                            | TypedCommand::ReplaceSelectionText { text } = &command
+                            {
+                                if let Some(matched) = self
+                                    .session
+                                    .engine
+                                    .plan_input_rule(
+                                        request_id,
+                                        &selection,
+                                        &self.session.policy.input_rules,
+                                        text,
+                                        self.session.collaboration_outbox().is_some(),
+                                    )
+                                    .map_err(operation_error)?
+                                {
+                                    inverse = Some(matched.inverse);
+                                    command = TypedCommand::InputRule(matched.edit);
+                                }
+                            }
+                        }
                         let (engine, outbox) = self.session.engine_and_outbox();
                         let mut outbox = outbox;
                         let applied = engine.apply_command_at_selection_with_outbox(
@@ -363,6 +384,7 @@ impl<'session> NativeTransactionBridge<'session> {
             resolved.fallback,
             document_changed,
             input_rule_applied,
+            behavior_applied,
             None,
         );
         self.session.retain_native_request_outcome(
@@ -382,6 +404,7 @@ impl<'session> NativeTransactionBridge<'session> {
             &outcome,
             resolved.fallback,
             document_changed,
+            false,
             false,
             Some(selection_state),
         ))
@@ -414,13 +437,8 @@ impl<'session> NativeTransactionBridge<'session> {
         }
         self.admit_writable(request_id)?;
         self.admit_base_revision(request_id, envelope.base_document_revision)?;
-        let filtered = apply_input_filter(
-            self.session.policy.input_filter_regex(),
-            &envelope.text,
-            request_id,
-        )?;
+        let lowered = self.lower_committed_input(request_id, &envelope.text)?;
         let (engine, outbox) = self.session.engine_and_outbox();
-        let lowered = lower_input(engine, request_id, filtered)?;
         let transaction = match lowered {
             LoweredInput::NotApplicable => return Ok(NativeBridgeOutcome::NotApplicable),
             LoweredInput::Transaction(transaction) => transaction,
@@ -442,16 +460,121 @@ impl<'session> NativeTransactionBridge<'session> {
         let request_id = envelope.request_id;
         self.admit_writable(request_id)?;
         self.admit_base_revision(request_id, envelope.base_document_revision)?;
-        let mut command: TypedCommand = envelope.command.into();
-        self.apply_clipboard_policy(&mut command);
-        let (engine, outbox) = self.session.engine_and_outbox();
-        let result = engine
-            .apply_command_with_outbox(request_id, command, outbox)
-            .map_err(operation_error)?;
+        let result = match envelope.command {
+            CommandPayload::Single(command) => {
+                let mut command = command.into();
+                self.apply_clipboard_policy(&mut command);
+                let Some(command) = self
+                    .prepare_command(request_id, command, None, false)?
+                    .into_command()
+                else {
+                    return Ok(NativeBridgeOutcome::NotApplicable);
+                };
+                let (engine, outbox) = self.session.engine_and_outbox();
+                engine.apply_command_with_outbox(request_id, command, outbox)
+            }
+            CommandPayload::Batch { commands, history } => {
+                let commands = commands
+                    .into_iter()
+                    .map(|command| {
+                        let mut command = command.into();
+                        self.apply_clipboard_policy(&mut command);
+                        command
+                    })
+                    .collect();
+                let rules = self.session.policy.behavior_rules.clone();
+                let (engine, outbox) = self.session.engine_and_outbox();
+                engine.apply_command_batch_with_outbox(
+                    request_id,
+                    commands,
+                    history.into(),
+                    &rules,
+                    outbox,
+                )
+            }
+        }
+        .map_err(operation_error)?;
         match result {
             Some(result) => Ok(NativeBridgeOutcome::Transaction(Box::new(result))),
             None => Ok(NativeBridgeOutcome::NotApplicable),
         }
+    }
+
+    fn lower_committed_input(
+        &self,
+        request_id: u64,
+        text: &str,
+    ) -> Result<LoweredInput, SessionError> {
+        let filtered =
+            apply_input_filter(self.session.policy.input_filter_regex(), text, request_id)?;
+        let command = if let Some(text) = filtered {
+            let Some(command) = self
+                .prepare_command(request_id, TypedCommand::InsertText { text }, None, true)?
+                .into_command()
+            else {
+                return Ok(LoweredInput::NotApplicable);
+            };
+            Some(command)
+        } else {
+            None
+        };
+        lower_input(&self.session.engine, request_id, command)
+    }
+
+    fn prepare_command(
+        &self,
+        request_id: u64,
+        command: TypedCommand,
+        selection: Option<&SelectionInput>,
+        committed_key: bool,
+    ) -> Result<BehaviorOutcome, SessionError> {
+        let rules = &self.session.policy.behavior_rules;
+        if !rules.might_match(&command, committed_key) {
+            return Ok(BehaviorOutcome::Forward(command));
+        }
+        let engine = &self.session.engine;
+        let not_ready = || operation_error(OperationError::engine_not_ready(request_id));
+        let resolved = selection
+            .map(|selection| engine.resolve_selection_input_for_planning(request_id, selection))
+            .transpose()
+            .map_err(operation_error)?;
+        let current = resolved
+            .as_ref()
+            .or_else(|| engine.resolved_selection())
+            .ok_or_else(not_ready)?;
+        let document = engine.document().ok_or_else(not_ready)?;
+        let map = engine.position_map().ok_or_else(not_ready)?;
+        let command = if committed_key {
+            rules.apply_key(command, document, map, current)
+        } else {
+            rules
+                .prepare(
+                    request_id,
+                    command,
+                    document,
+                    map,
+                    current,
+                    engine.resource_limits(),
+                )
+                .map_err(operation_error)?
+        };
+        if committed_key {
+            if let BehaviorOutcome::Forward(
+                TypedCommand::InsertText { text } | TypedCommand::ReplaceSelectionText { text },
+            ) = &command
+            {
+                let filter = self
+                    .session
+                    .policy
+                    .input_filter_regex()
+                    .transpose()
+                    .map_err(|error| config_invalid(request_id, error))?;
+                if let Some(pair) = rules.pair_input(engine, current, text, filter) {
+                    return Ok(BehaviorOutcome::Transform(pair));
+                }
+            }
+        }
+        Ok(command)
     }
 
     fn apply_clipboard_policy(&self, command: &mut TypedCommand) {
@@ -524,6 +647,15 @@ impl<'session> NativeTransactionBridge<'session> {
             }
             selection => selection.into(),
         };
+        if self
+            .session
+            .policy
+            .behavior_rules
+            .blocks_selection(request_id, &self.session.engine, &selection)
+            .map_err(operation_error)?
+        {
+            return Ok(NativeBridgeOutcome::NotApplicable);
+        }
         let transaction = TypedTransaction {
             request_id,
             base_document_revision: envelope.base_document_revision,
@@ -646,6 +778,27 @@ impl<'session> NativeTransactionBridge<'session> {
 }
 
 impl NativeIntentEnvelope {
+    fn is_range_backspace(
+        &self,
+        resolved: crate::position_epoch::ResolvedEpochRange,
+        engine: &YrsDocumentEngine,
+    ) -> bool {
+        let backward = match self {
+            Self::DeleteRange { .. } => resolved.anchor.checked_add(1) == Some(resolved.head),
+            Self::DeleteSurroundingText {
+                before: 1,
+                after: 0,
+                ..
+            } => resolved.anchor == resolved.head,
+            _ => false,
+        };
+        backward
+            && !resolved.fallback
+            && matches!(engine.resolved_selection(),
+            Some(crate::yrs_engine::ResolvedSelection::Text { anchor, head })
+            if anchor == head && head.scalar == resolved.head)
+    }
+
     fn offsets(&self) -> (u32, u32) {
         match self {
             Self::SetSelection { anchor, head }
@@ -814,6 +967,7 @@ pub(crate) fn serialize_native_outcome(
     position_fallback: bool,
     document_changed: bool,
     input_rule_applied: bool,
+    behavior_applied: bool,
     selection_state: Option<serde_json::Value>,
 ) -> String {
     let mut serialized = match outcome {
@@ -841,6 +995,9 @@ pub(crate) fn serialize_native_outcome(
     };
     if input_rule_applied {
         serialized["inputRuleApplied"] = true.into();
+    }
+    if behavior_applied {
+        serialized["behaviorApplied"] = true.into();
     }
     if let Some(selection_state) = selection_state {
         serialized["selectionState"] = selection_state;
@@ -946,9 +1103,9 @@ fn apply_input_filter(
 fn lower_input(
     engine: &YrsDocumentEngine,
     request_id: u64,
-    filtered: Option<String>,
+    filtered: Option<TypedCommand>,
 ) -> Result<LoweredInput, SessionError> {
-    let Some(text) = filtered else {
+    let Some(command) = filtered else {
         return Ok(LoweredInput::Transaction(TypedTransaction {
             request_id,
             base_document_revision: engine.revision(),
@@ -959,7 +1116,7 @@ fn lower_input(
         }));
     };
     let plan = engine
-        .plan_input(request_id, TypedCommand::InsertText { text })
+        .plan_input(request_id, command)
         .map_err(operation_error)?;
     Ok(match plan {
         CommandPlan::NotApplicable => LoweredInput::NotApplicable,
@@ -976,3 +1133,73 @@ fn lower_input(
 #[cfg(test)]
 #[path = "native_transaction_bridge/native_bridge_test_support.rs"]
 pub mod native_bridge_test_support;
+
+#[cfg(test)]
+#[test]
+fn behavior_rules_preflight_skips_unrelated_typing_and_preserves_native_range_aliases() {
+    use crate::behavior_rules::BehaviorRulesConfig;
+    use serde_json::json;
+
+    let schema = crate::schema::presets::tiptap_table_schema();
+    let rules = |config| {
+        serde_json::from_value::<BehaviorRulesConfig>(config)
+            .unwrap()
+            .compile(&schema)
+            .unwrap()
+    };
+    let insert = |text: &str| TypedCommand::InsertText { text: text.into() };
+    let replace = |text: &str| TypedCommand::ReplaceSelectionText { text: text.into() };
+    let delete = TypedCommand::DeleteRange {
+        range: scalar_range(0, 1, 1),
+    };
+    let shortcuts = rules(json!([
+        {"kind":"paste","find":"--","replace":"—"},
+        {"kind":"pair","open":"⟨","close":"⟩"},
+        {"kind":"command","command":"splitBlock","nodeType":"paragraph","action":{"type":"block"}}
+    ]));
+    for command in [insert("a"), replace("a"), insert("⟨a"), replace("⟩")] {
+        assert!(
+            !shortcuts.might_match(&command, true),
+            "{command:?} needs no selection lookup"
+        );
+    }
+    for command in [insert("⟨"), replace("⟨"), delete.clone()] {
+        assert!(
+            shortcuts.might_match(&command, true),
+            "keyboard intent {command:?}"
+        );
+        assert!(
+            !shortcuts.might_match(&command, false),
+            "literal command {command:?}"
+        );
+    }
+    assert!(shortcuts.might_match(&TypedCommand::DeleteBackward, false));
+    assert!(shortcuts.might_match(&TypedCommand::SplitBlock, false));
+
+    let keyboard = rules(json!([
+        {"kind":"command","command":"insertText","action":{"type":"block"}},
+        {"kind":"command","command":"deleteBackward","action":{"type":"block"}}
+    ]));
+    let ranges = rules(json!([
+        {"kind":"command","command":"replaceSelectionText","action":{"type":"block"}},
+        {"kind":"command","command":"deleteRange","action":{"type":"block"}}
+    ]));
+    for command in [replace("a"), delete] {
+        assert!(
+            keyboard.might_match(&command, true),
+            "key alias for {command:?}"
+        );
+        assert!(
+            !keyboard.might_match(&command, false),
+            "explicit range {command:?}"
+        );
+        assert!(
+            ranges.might_match(&command, true),
+            "native range {command:?}"
+        );
+        assert!(
+            ranges.might_match(&command, false),
+            "explicit range {command:?}"
+        );
+    }
+}

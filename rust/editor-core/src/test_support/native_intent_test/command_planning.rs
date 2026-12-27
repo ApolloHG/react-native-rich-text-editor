@@ -731,5 +731,8 @@ fn backspace_over_a_range_into_a_code_block_deletes_the_range_without_joining_a_
 #[path = "input_rules.rs"]
 mod input_rules;
 
+#[path = "behavior_rules.rs"]
+mod behavior_rules;
+
 #[path = "auto_link.rs"]
 mod auto_link;

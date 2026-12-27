@@ -235,16 +235,7 @@ impl YrsHistory {
     ) -> Origin {
         let now = capture_millis.unwrap_or_else(|| self.clock.latch());
         self.clock.latch_at(now);
-        let compatible = policy == HistoryPolicy::Auto
-            && !self.force_next_boundary
-            && origin == TransactionOrigin::LocalInput
-            && self.last_origin == Some(TransactionOrigin::LocalInput)
-            && self.last_class == Some(class)
-            && matches!(class, HistoryClass::Insert | HistoryClass::Delete)
-            && self
-                .last_capture_millis
-                .is_some_and(|last| now >= last && now - last < CAPTURE_TIMEOUT_MILLIS);
-        if !compatible {
+        if !self.capture_is_compatible(origin, policy, class, now) {
             self.manager.reset();
         }
 
@@ -312,8 +303,11 @@ impl YrsHistory {
     ) -> bool {
         policy == HistoryPolicy::Auto
             && !self.force_next_boundary
-            && origin == TransactionOrigin::LocalInput
-            && self.last_origin == Some(TransactionOrigin::LocalInput)
+            && matches!(
+                origin,
+                TransactionOrigin::LocalInput | TransactionOrigin::LocalCommand
+            )
+            && self.last_origin == Some(origin)
             && self.last_class == Some(class)
             && matches!(class, HistoryClass::Insert | HistoryClass::Delete)
             && self

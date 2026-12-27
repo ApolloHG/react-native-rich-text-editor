@@ -47,7 +47,7 @@ struct PendingReplacement {
     content: Fragment,
 }
 
-struct BatchBuilder<'a> {
+pub(super) struct BatchBuilder<'a> {
     request_id: u64,
     base: &'a Document,
     schema: &'a Schema,
@@ -65,25 +65,13 @@ pub(super) fn structural_edit_batch(
     operations: &[SemanticOperation],
     selection_after: &Selection,
 ) -> OperationResult<Option<StructuralEditBatch>> {
-    let mut builder = BatchBuilder {
-        request_id,
-        base: document,
-        schema,
-        shadow: document.clone(),
-        plans: HashMap::new(),
-        patches: Vec::new(),
-        texts: Vec::new(),
-        replacements: Vec::new(),
-    };
+    let mut builder = BatchBuilder::new(request_id, document, schema);
     for operation in operations {
         if builder.absorb(operation)?.is_none() {
             return Ok(None);
         }
     }
-    let Some(edits) = builder.into_edits() else {
-        return Ok(None);
-    };
-    Ok((!edits.is_empty()).then(|| StructuralEditBatch::new(edits, selection_after.clone())))
+    Ok(builder.finish(selection_after))
 }
 
 fn child_index_at_offset(parent: &Node, offset: u32) -> Option<u32> {
@@ -128,7 +116,82 @@ fn rebuild_at(
     })
 }
 
-impl BatchBuilder<'_> {
+impl<'a> BatchBuilder<'a> {
+    pub(super) fn new(request_id: u64, base: &'a Document, schema: &'a Schema) -> Self {
+        Self {
+            request_id,
+            base,
+            schema,
+            shadow: base.clone(),
+            plans: HashMap::new(),
+            patches: Vec::new(),
+            texts: Vec::new(),
+            replacements: Vec::new(),
+        }
+    }
+
+    pub(super) fn finish(self, selection_after: &Selection) -> Option<StructuralEditBatch> {
+        let edits = self.into_edits()?;
+        (!edits.is_empty()).then(|| StructuralEditBatch::new(edits, selection_after.clone()))
+    }
+
+    // Track each command's window separately so an untouched sibling keeps its Yrs branch.
+    pub(super) fn absorb_preview(
+        &mut self,
+        next: &Document,
+        limits: &crate::boundary::ResourceLimits,
+    ) -> OperationResult<()> {
+        if self.shadow.shares_root_storage_with(next) {
+            return Ok(());
+        }
+        let diff = crate::command_planner::structural_diff_bounded(&self.shadow, next, limits)
+            .map_err(|()| {
+                OperationError::operation_work_budget_exceeded(
+                    self.request_id,
+                    "commandPlanningWork",
+                    "structural diff exceeded its bounded work budget",
+                )
+            })?;
+        let Some(diff) = diff else {
+            return Ok(());
+        };
+        let request_id = self.request_id;
+        let invalid = || {
+            OperationError::engine_invariant_failed(
+                request_id,
+                None,
+                "a staged child window could not be mapped to the base document",
+            )
+        };
+        let path = &diff.parent_path;
+        if (diff.to_child - diff.from_child) as usize == diff.content.child_count() {
+            let shadow = self.shadow.clone();
+            let parent = shadow.node_at(path).ok_or_else(invalid)?;
+            for (index, new) in (diff.from_child..diff.to_child).zip(diff.content.iter()) {
+                let old = parent.child(index as usize).ok_or_else(invalid)?;
+                if old == new {
+                    continue;
+                }
+                if !old.is_text()
+                    && old.node_type() == new.node_type()
+                    && old.content() == new.content()
+                {
+                    let mut target = path.clone();
+                    target.push(index);
+                    self.patch_path(&target, new.attrs()).ok_or_else(invalid)?;
+                } else {
+                    self.splice_window(path, index, index + 1, &Fragment::from(vec![new.clone()]))
+                        .ok_or_else(invalid)?;
+                }
+            }
+        } else {
+            self.splice_window(path, diff.from_child, diff.to_child, &diff.content)
+                .ok_or_else(invalid)?;
+        }
+        self.shadow = next.clone();
+        Ok(())
+    }
+
     fn absorb(&mut self, operation: &SemanticOperation) -> OperationResult<Option<()>> {
         let absorbed = match operation {
             SemanticOperation::ReplaceRange { from, to, content } => {
@@ -257,8 +320,17 @@ impl BatchBuilder<'_> {
         if from_child > to_child {
             return None;
         }
-        let shadow_path: Vec<u32> = from_resolved.node_path.iter().copied().collect();
-        match self.locate(&shadow_path)? {
+        self.splice_window(&from_resolved.node_path, from_child, to_child, content)
+    }
+
+    fn splice_window(
+        &mut self,
+        shadow_path: &[u32],
+        from_child: u32,
+        to_child: u32,
+        content: &Fragment,
+    ) -> Option<()> {
+        match self.locate(shadow_path)? {
             LocatedTarget::Created {
                 parent,
                 entry,
@@ -359,7 +431,11 @@ impl BatchBuilder<'_> {
             }
             None => self.child_path_in_untouched_parent(&resolved)?,
         };
-        match self.locate(&shadow_path)? {
+        self.patch_path(&shadow_path, attrs)
+    }
+
+    fn patch_path(&mut self, shadow_path: &[u32], attrs: &HashMap<String, Value>) -> Option<()> {
+        match self.locate(shadow_path)? {
             LocatedTarget::Created {
                 parent,
                 entry,

@@ -6,6 +6,7 @@ mod commands;
 mod compiler;
 #[cfg(test)]
 pub(crate) use compiler::cell_admission_error;
+pub(crate) use compiler::node_at_opening;
 mod derived_state;
 pub(crate) use derived_state::record_active_state_full_assembly;
 #[cfg(test)]

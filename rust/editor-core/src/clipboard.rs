@@ -14,6 +14,7 @@ pub(crate) struct ClipboardSlice {
     pub open_end: usize,
 }
 
+pub(crate) const MAX_INPUT_BYTES_FIELD: &str = "maxInputBytes";
 pub(crate) const CLIPBOARD_EMPTY_KEY: &str = "empty";
 pub(crate) const CLIPBOARD_UNSUPPORTED_KEY: &str = "unsupported";
 pub(crate) const CLIPBOARD_UNSUPPORTED_CELL_SELECTION: &str = "cellSelection";
@@ -42,6 +43,17 @@ const HARD_BREAK_HTML_TAG: &str = "br";
 const VOID_TEXT_ATTRS: [&str; 4] = ["label", "alt", "name", "title"];
 const CARRIAGE_RETURN: char = '\r';
 const WINDOWS_LINE_BREAK: &str = "\r\n";
+
+pub(crate) fn is_safe_url(url: &str, allow_base64: bool) -> bool {
+    let compact: String = url
+        .chars()
+        .filter(|c| !c.is_ascii_whitespace() && !c.is_control())
+        .flat_map(char::to_lowercase)
+        .collect();
+    !compact.starts_with("javascript:")
+        && !compact.starts_with("vbscript:")
+        && (!compact.starts_with("data:") || (allow_base64 && compact.starts_with("data:image/")))
+}
 
 pub(crate) fn normalized_line_breaks(text: &str) -> String {
     text.replace(WINDOWS_LINE_BREAK, LINE_BREAK_TEXT)

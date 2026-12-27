@@ -32,6 +32,8 @@ internal class EditorV2Adapter private constructor(
     var stateRevision: ULong = 0uL
         internal set
     private var nextRequestId: ULong = 0uL
+    override var lastIntentAppliedBehavior = false
+        internal set
     override var pendingInputRuleCaret: Int? = null
         internal set
     internal var nativeOwnerId: String? = null
@@ -274,6 +276,7 @@ internal class EditorV2Adapter private constructor(
 
     internal fun releaseNativeBinding(ownerId: String) {
         pendingInputRuleCaret = null
+        lastIntentAppliedBehavior = false
         backend.releaseNativeBinding(editorId, ownerId)
     }
 

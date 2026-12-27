@@ -73,6 +73,7 @@ pub fn create_session(options: SessionOptions) -> Result<u64, TestError> {
         input_filter: options.input_filter,
         auto_link: false,
         input_rules: Default::default(),
+        behavior_rules: Default::default(),
         allow_base64_images: false,
     };
     let id = crate::document_api::DocumentApiFacade::create(config).map_err(TestError::from)?;
@@ -292,12 +293,9 @@ pub fn probe_input_upper_bound(id: u64, envelope: &str) -> Result<Option<usize>,
     with_live_session(id, |session| {
         let parsed: InputRequestEnvelope = parse_envelope(session, envelope)?;
         admit_version(parsed.version, parsed.request_id)?;
-        let filtered = apply_input_filter(
-            session.policy.input_filter_regex(),
-            &parsed.text,
-            parsed.request_id,
-        )?;
-        match lower_input(&session.engine, parsed.request_id, filtered)? {
+        match NativeTransactionBridge::new(session)
+            .lower_committed_input(parsed.request_id, &parsed.text)?
+        {
             LoweredInput::NotApplicable => Ok(None),
             LoweredInput::Transaction(transaction) if transaction.operations.is_empty() => Ok(None),
             LoweredInput::Transaction(transaction) => session
@@ -313,9 +311,24 @@ pub fn probe_command_upper_bound(id: u64, envelope: &str) -> Result<Option<usize
     with_live_session(id, |session| {
         let parsed: CommandRequestEnvelope = parse_envelope(session, envelope)?;
         admit_version(parsed.version, parsed.request_id)?;
+        let super::CommandPayload::Single(command) = parsed.command else {
+            return Err(super::config_invalid(
+                parsed.request_id,
+                "probe requires a single command",
+            ));
+        };
+        let bridge = NativeTransactionBridge::new(session);
+        let mut command = command.into();
+        bridge.apply_clipboard_policy(&mut command);
+        let Some(command) = bridge
+            .prepare_command(parsed.request_id, command, None, false)?
+            .into_command()
+        else {
+            return Ok(None);
+        };
         session
             .engine
-            .probe_command_outbound_upper_bound(parsed.request_id, parsed.command.into())
+            .probe_command_outbound_upper_bound(parsed.request_id, command)
             .map_err(super::operation_error)
     })
 }

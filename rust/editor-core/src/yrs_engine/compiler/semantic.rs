@@ -15,10 +15,9 @@ use crate::yrs_engine::compiler::selection::{position_update_mode, selection_pla
 use crate::yrs_engine::compiler::{
     base_position_map, base_rendered_text, CachedCompilationView, CompilationContext,
     CompiledTransaction, HistoryClass, RelativeSelectionPlan, SelectionPlan,
-    SemanticCompilationShortcuts, StoredMarksCompilationContext, StoredMarksPlan,
+    SemanticCompilationOptions, StoredMarksCompilationContext, StoredMarksPlan,
     TransactionMutationLowering,
 };
-use crate::yrs_engine::editing_limits::CheckedWork;
 use crate::yrs_engine::mutation::{
     estimate_undo_units, estimate_update_v1_growth, planned_insertion_units, CrdtEnvelope,
     YrsMutationPlan,
@@ -38,12 +37,13 @@ pub(super) fn compile_transaction_impl(
     >,
     stored_marks_context: Option<StoredMarksCompilationContext<'_>>,
     cached_view: Option<CachedCompilationView<'_>>,
-    semantic_shortcuts: SemanticCompilationShortcuts<'_>,
+    options: SemanticCompilationOptions<'_>,
 ) -> OperationResult<CompiledTransaction> {
-    let SemanticCompilationShortcuts {
+    let SemanticCompilationOptions {
         prepared: prepared_semantics,
         localized: localized_semantic,
-    } = semantic_shortcuts;
+        work: budget,
+    } = options;
     let (
         lowering,
         localized_insert,
@@ -73,7 +73,6 @@ pub(super) fn compile_transaction_impl(
     #[cfg(test)]
     SEMANTIC_COMPILATION_COUNT.set(SEMANTIC_COMPILATION_COUNT.get().saturating_add(1));
     let request_id = transaction.request_id;
-    let work = CheckedWork::default();
     // Revision, origin, operation count and aggregate input were admitted by the
     // single shared envelope path before any optional Yrs target traversal.
     debug_assert_eq!(
@@ -185,21 +184,12 @@ pub(super) fn compile_transaction_impl(
             else {
                 return None;
             };
-            let yrs_engine::RelativeSelection::Text {
-                head: relative_head,
-                ..
-            } = state.relative_selection
-            else {
-                return None;
-            };
             // Typing advances past inserted text even when the Yrs cursor associates before it.
-            let affinity = if matches!(
-                transaction.selection_intent,
-                SelectionIntent::UseOperationResult
-            ) {
-                yrs_engine::Affinity::After
-            } else {
-                relative_head.affinity
+            let affinity = match (&transaction.selection_intent, state.relative_selection) {
+                (SelectionIntent::UseOperationResult, _) => yrs_engine::Affinity::After,
+                (_, yrs_engine::RelativeSelection::Text { head, .. }) => head.affinity,
+                // A batch may have entered text since the last durable selection.
+                _ => yrs_engine::DEFAULT_POSITION_AFFINITY,
             };
             (anchor.document == head.document).then_some((head.document, affinity))
         })
@@ -218,7 +208,7 @@ pub(super) fn compile_transaction_impl(
         prelowered_plan,
         prelowered_lookup_transition,
         request_id,
-        work,
+        work: std::mem::take(budget),
         base_position_map,
         rendered_text,
         preview,
@@ -251,7 +241,7 @@ pub(super) fn compile_transaction_impl(
         prelowered_plan,
         prelowered_lookup_transition,
         request_id,
-        work: _work,
+        work,
         base_position_map,
         rendered_text,
         mut preview,
@@ -268,6 +258,7 @@ pub(super) fn compile_transaction_impl(
         tracked_caret,
         mut localized_derivations,
     } = operations;
+    *budget = work;
 
     let prepared_candidate_matches_preview = transaction
         .operations

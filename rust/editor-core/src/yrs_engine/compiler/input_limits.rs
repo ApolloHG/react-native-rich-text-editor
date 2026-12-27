@@ -1,8 +1,7 @@
 use crate::boundary::{JsonMeterDimension, JsonMeterError, JsonValueMeter, ResourceLimits};
 use crate::model::{Document, Fragment, Mark, Node};
 use crate::schema::Schema;
-use crate::yrs_engine::compiler::CompilationContext;
-use crate::yrs_engine::editing_limits::CheckedWork;
+use crate::yrs_engine::compiler::{CompilationContext, PreviewBudget};
 use crate::yrs_engine::mutation::crdt_clock_scan_reservation;
 use crate::yrs_engine::{
     OperationError, OperationResult, StructuralEdit, TransactionOrigin, TypedOperation,
@@ -12,6 +11,14 @@ use crate::yrs_engine::{
 pub(crate) fn admit_transaction_envelope(
     context: CompilationContext<'_>,
     transaction: &TypedTransaction,
+) -> OperationResult<usize> {
+    admit_preview(context, transaction, &mut PreviewBudget::default())
+}
+
+pub(super) fn admit_preview(
+    context: CompilationContext<'_>,
+    transaction: &TypedTransaction,
+    budget: &mut PreviewBudget,
 ) -> OperationResult<usize> {
     let request_id = transaction.request_id;
     if transaction.base_document_revision != context.document_revision {
@@ -33,7 +40,6 @@ pub(crate) fn admit_transaction_envelope(
             "typed editing transactions require a local input, command, or API origin",
         ));
     }
-    let mut work = CheckedWork::default();
     let mut charged_operations = 0usize;
     for operation in &transaction.operations {
         charged_operations = charged_operations
@@ -49,13 +55,13 @@ pub(crate) fn admit_transaction_envelope(
                 )
             })?;
     }
-    work.charge_operations(
+    budget.work.charge_operations(
         request_id,
         charged_operations,
         context.editing_limits.max_operations_per_transaction,
     )?;
 
-    let mut input_bytes = 0usize;
+    let mut input_bytes = budget.input_bytes;
     for (operation_index, operation) in transaction.operations.iter().enumerate() {
         let amount = match operation {
             TypedOperation::ReplaceStructure(replacement) => Some(checked_fragment_input_bytes(
@@ -212,6 +218,7 @@ pub(crate) fn admit_transaction_envelope(
             context.resource_limits.max_input_bytes,
         )?;
     }
+    budget.input_bytes = input_bytes;
     Ok(input_bytes)
 }
 

@@ -32,6 +32,7 @@ fn native_publication_fixture(document: &str) -> NativePublicationFixture {
         input_filter: None,
         auto_link: false,
         input_rules: Default::default(),
+        behavior_rules: Default::default(),
         allow_base64_images: false,
     };
     let mut session = crate::session::EditorSession::new(

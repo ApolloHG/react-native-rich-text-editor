@@ -8,9 +8,9 @@ use crate::schema::{Schema, TASK_CHECKED_ATTR};
 use regex::{Captures, Regex, RegexBuilder};
 use serde::Deserialize;
 
-const MAX_RULES: usize = 32;
+pub(crate) const MAX_RULES: usize = 32;
 const MAX_PATTERN_BYTES: usize = 1024;
-const MAX_DELIMITER_BYTES: usize = 64;
+pub(crate) const MAX_DELIMITER_BYTES: usize = 64;
 const MAX_REGEX_BYTES: usize = 256 * 1024;
 const HEADING_LEVELS: std::ops::RangeInclusive<u32> = 1..=6;
 pub(super) const START: &str = "start";
@@ -226,6 +226,28 @@ pub(super) struct BlockRule {
     preset: bool,
 }
 
+pub(crate) fn compile_pattern(pattern: &str, preset: bool) -> Result<Regex, String> {
+    if pattern.is_empty() || pattern.len() > MAX_PATTERN_BYTES {
+        return Err(format!("match must contain 1 to {MAX_PATTERN_BYTES} bytes"));
+    }
+    let build = |source: &str| {
+        RegexBuilder::new(source)
+            .size_limit(MAX_REGEX_BYTES)
+            .dfa_size_limit(MAX_REGEX_BYTES)
+            .build()
+            .map_err(|error| format!("invalid match pattern: {error}"))
+    };
+    // An unmatched group must not be able to close the anchoring group.
+    if !preset {
+        build(pattern)?;
+    }
+    let pattern = build(&format!(r"\A(?:{pattern})\z"))?;
+    if pattern.is_match("") {
+        return Err("match must consume text".into());
+    }
+    Ok(pattern)
+}
+
 impl BlockRule {
     fn new(
         schema: &Schema,
@@ -233,24 +255,7 @@ impl BlockRule {
         action: BlockAction,
         preset: bool,
     ) -> Result<Self, String> {
-        if pattern.is_empty() || pattern.len() > MAX_PATTERN_BYTES {
-            return Err(format!("match must contain 1 to {MAX_PATTERN_BYTES} bytes"));
-        }
-        let build = |source: &str| {
-            RegexBuilder::new(source)
-                .size_limit(MAX_REGEX_BYTES)
-                .dfa_size_limit(MAX_REGEX_BYTES)
-                .build()
-                .map_err(|error| format!("invalid match pattern: {error}"))
-        };
-        // An unmatched group must not be able to close the anchoring group.
-        if !preset {
-            build(pattern)?;
-        }
-        let pattern = build(&format!(r"\A(?:{pattern})\z"))?;
-        if pattern.is_match("") {
-            return Err("match must consume text".into());
-        }
+        let pattern = compile_pattern(pattern, preset)?;
         let item_type = action.bind(schema, &pattern)?;
         Ok(Self {
             pattern,

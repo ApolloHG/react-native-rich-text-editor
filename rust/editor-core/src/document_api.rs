@@ -99,6 +99,9 @@ impl DocumentApiFacade {
         if let Some(rules) = &config.input_rules {
             policy.input_rules = rules.compile(&schema)?;
         }
+        if let Some(rules) = &config.behavior_rules {
+            policy.behavior_rules = rules.compile(&schema)?;
+        }
         let local_scope = match &config.initialization {
             EditorInitialization::LocalScoped { scope, .. } => Some(scope.clone()),
             _ => None,

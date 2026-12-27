@@ -875,6 +875,7 @@ fn seeded_session_with(initial_json: String, editing_limits: EditingLimits) -> E
             input_filter: None,
             auto_link: false,
             input_rules: None,
+            behavior_rules: None,
             allow_base64_images: false,
         },
         schema(),

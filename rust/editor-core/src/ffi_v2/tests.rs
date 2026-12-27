@@ -242,6 +242,8 @@ const CREATE_LIMIT_CASES: [(&str, &str, u64); 21] = [
 
 include!("tests/create_admission.rs");
 
+include!("tests/command_batch.rs");
+
 include!("tests/wire_contract.rs");
 
 include!("tests/markdown_export.rs");

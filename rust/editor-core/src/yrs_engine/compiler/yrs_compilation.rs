@@ -14,7 +14,7 @@ use crate::yrs_engine::compiler::semantic::compile_transaction_impl;
 use crate::yrs_engine::compiler::{
     base_document_text_bytes, CachedCompilationView, CompilationContext, CompiledTransaction,
     EngineCompilationView, PreparedSemanticContext, RelativeSelectionPlan, SelectionPlan,
-    SemanticCompilationShortcuts, StoredMarksCompilationContext, TransactionMutationLowering,
+    SemanticCompilationOptions, StoredMarksCompilationContext, TransactionMutationLowering,
 };
 use crate::yrs_engine::mutation::{
     crdt_envelope, preflight_mutation_plan_with_read_scope, LocalizedFormatCompiler,
@@ -627,9 +627,10 @@ pub(super) fn compile_transaction_with_yrs_impl<T: yrs::ReadTxn>(
         Some(&mut load_crdt_envelope),
         stored_marks,
         cached_view,
-        SemanticCompilationShortcuts {
+        SemanticCompilationOptions {
             prepared: prepared_semantics,
             localized: localized_semantic,
+            work: &mut Default::default(),
         },
     )?;
     compiled.localized_textblock_edit_admission = localized_textblock_edit_admission;

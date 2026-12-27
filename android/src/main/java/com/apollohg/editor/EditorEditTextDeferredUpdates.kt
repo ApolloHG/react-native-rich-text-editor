@@ -30,8 +30,8 @@ internal fun EditorEditText.applyRustUpdateJSON(
     updateJSON: String,
     lineBoundaryRefreshSource: String? = null
 ) {
-    val inputRuleApplied = v2Driver?.pendingInputRuleCaret != null
-    if (inputRuleApplied) {
+    val overridesSelection = v2Driver.overridesImeSelection
+    if (overridesSelection) {
         pendingOptimisticRenderText = null
         logicalSelectionSnapshot = null
     }
@@ -55,7 +55,7 @@ internal fun EditorEditText.applyRustUpdateJSON(
         return
     }
     // A shortcut changes the visible input and caret before the next IME operation.
-    if (!inputRuleApplied && deferredRustUpdateApplicationDepth > 0 &&
+    if (!overridesSelection && deferredRustUpdateApplicationDepth > 0 &&
         rootTablePositionMap == null && !rootTableRenderNeedsRefresh
     ) {
         if (deferredRustUpdateJSON != null && deferredRustUpdateJSON != updateJSON) {

@@ -317,6 +317,7 @@ pub(crate) struct EditorSessionConfig {
     pub(crate) input_filter: Option<String>,
     pub(crate) auto_link: bool,
     pub(crate) input_rules: Option<crate::input_rules::InputRulesConfig>,
+    pub(crate) behavior_rules: Option<crate::behavior_rules::BehaviorRulesConfig>,
     pub(crate) allow_base64_images: bool,
 }
 
@@ -355,6 +356,7 @@ impl EditorSessionConfig {
             input_filter: None,
             auto_link: false,
             input_rules: Default::default(),
+            behavior_rules: Default::default(),
             allow_base64_images: false,
         })
     }
@@ -375,6 +377,7 @@ impl EditorSessionConfig {
             input_filter: None,
             auto_link: false,
             input_rules: Default::default(),
+            behavior_rules: Default::default(),
             allow_base64_images: false,
         }
     }

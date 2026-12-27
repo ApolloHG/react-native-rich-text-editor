@@ -122,6 +122,7 @@ internal fun EditorEditText.insertPlainTextRangeInRust(
     if (text.isEmpty()) {
         if (scalarFrom != scalarTo) {
             deleteRangeInRust(scalarFrom, scalarTo)
+            if (v2Driver.overridesImeSelection) return
         }
         applyRequestedScalarSelection(requestedScalarSelection)
         return
@@ -217,7 +218,7 @@ internal fun EditorEditText.insertPlainTextRangeInRust(
     } else {
         insertTextInRust(text, scalarFrom)
     }
-    if (v2Driver?.pendingInputRuleCaret == null) {
+    if (!v2Driver.overridesImeSelection) {
         applyRequestedScalarSelection(requestedScalarSelection)
     }
 }

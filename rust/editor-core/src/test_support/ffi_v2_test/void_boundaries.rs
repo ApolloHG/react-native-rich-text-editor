@@ -815,3 +815,43 @@ fn render_state_matches_the_render_update_without_its_render_payload() {
     assert_eq!(state_error, update_error);
     destroy_handle(&id);
 }
+
+#[test]
+fn behavior_rules_prevent_direct_node_and_atom_selection_but_allow_nearby_text() {
+    let mut config = terminal_custom_atom_config();
+    config["initialization"]["json"]["content"] = json!([
+        { "type": "paragraph", "content": [{ "type": "text", "text": "a" }] },
+        { "type": "counterCard", "attrs": { "count": 7 } },
+        { "type": "paragraph", "content": [{ "type": "text", "text": "b" }] }
+    ]);
+    config["policy"] = json!({ "behaviorRules": [
+        { "kind": "preventNodeSelection", "nodeType": "counterCard" }
+    ] });
+    let id = create_handle(config);
+    let before = ok_json(&v2::editor_v2_get_state(id.clone()));
+    for (index, selection) in [
+        json!({ "type": "atom", "docPos": 3, "edge": "node" }),
+        json!({ "type": "node", "at": { "offset": 3, "kind": "document" } }),
+        json!({ "type": "atom", "docPos": 3, "edge": "after" }),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let outcome = ok_json(&v2::editor_v2_set_selection(
+            id.clone(),
+            json!({
+                "version": 1, "requestId": (index + 1).to_string(),
+                "baseDocumentRevision": before["documentRevision"],
+                "selection": selection
+            })
+            .to_string(),
+        ));
+        if selection["edge"] == "after" {
+            assert_eq!(outcome["type"], "transaction", "after atom: {outcome}");
+        } else {
+            assert_eq!(outcome["type"], "notApplicable", "{selection}: {outcome}");
+            assert_eq!(ok_json(&v2::editor_v2_get_state(id.clone())), before);
+        }
+    }
+    destroy_handle(&id);
+}

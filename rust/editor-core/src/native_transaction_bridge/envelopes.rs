@@ -17,7 +17,36 @@ struct CommandRequestEnvelope {
     request_id: u64,
     #[serde(deserialize_with = "deserialize_canonical_u64")]
     base_document_revision: u64,
-    command: CommandEnvelope,
+    command: CommandPayload,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+enum CommandPayload {
+    Batch {
+        commands: Vec<CommandEnvelope>,
+        #[serde(default)]
+        history: BatchHistoryEnvelope,
+    },
+    #[serde(untagged)]
+    Single(CommandEnvelope),
+}
+
+#[derive(serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+enum BatchHistoryEnvelope {
+    #[default]
+    Boundary,
+    Auto,
+}
+
+impl From<BatchHistoryEnvelope> for HistoryPolicy {
+    fn from(history: BatchHistoryEnvelope) -> Self {
+        match history {
+            BatchHistoryEnvelope::Boundary => Self::Boundary,
+            BatchHistoryEnvelope::Auto => Self::Auto,
+        }
+    }
 }
 
 #[derive(serde::Deserialize)]

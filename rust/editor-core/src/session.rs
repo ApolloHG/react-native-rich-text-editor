@@ -97,6 +97,7 @@ pub(crate) struct SessionPolicy {
     read_only: bool,
     input_filter: Option<String>,
     pub(crate) input_rules: crate::input_rules::InputRules,
+    pub(crate) behavior_rules: crate::behavior_rules::BehaviorRules,
     /// Cache invalid patterns too, so each request returns the same CONFIG_INVALID error.
     input_filter_regex: std::sync::OnceLock<crate::input_rules::CompiledInputFilter>,
     allow_base64_images: bool,
@@ -162,6 +163,7 @@ impl SessionPolicy {
             read_only: config.read_only,
             input_filter: config.input_filter.clone(),
             input_rules: Default::default(),
+            behavior_rules: Default::default(),
             input_filter_regex: std::sync::OnceLock::new(),
             allow_base64_images: config.allow_base64_images,
         }

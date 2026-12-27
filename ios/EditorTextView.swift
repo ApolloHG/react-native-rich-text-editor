@@ -876,7 +876,8 @@ class EditorTextView: UITextView, UIGestureRecognizerDelegate, UITextDragDelegat
             let prevLocalScalar = PositionBridge.utf16OffsetToScalar(previousOffset, in: self)
             guard let prevScalar = inputScalar(atLocalScalar: prevLocalScalar) else { return }
 
-            if prevScalar < cursorPos {
+            // Preserve the Backspace intent for keyboard rules. Only a multi-scalar grapheme needs an explicit range.
+            if prevScalar < cursorPos - 1 {
                 deleteScalarRangeInRust(from: prevScalar, to: cursorPos, originalSelection: selection)
             } else {
                 deleteBackwardAtSelectionScalarInRust(anchor: cursorPos, head: cursorPos)

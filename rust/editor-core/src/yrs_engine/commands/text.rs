@@ -355,7 +355,7 @@ fn semantic_transaction_impl(
             crate::command_planner::SemanticOperation::UpdateNodeAttrs { .. }
         )
     });
-    if admitted || attributes_only {
+    if admitted || attributes_only || caret_inside_insert(&plan) {
         if let Some(transaction) = sealed_batch_transaction(context, selection, &plan, &simulated)?
         {
             return Ok(CommandPlan::Transaction(transaction));
@@ -388,6 +388,16 @@ fn unchanged_document_selection_plan(context: &PlanningContext<'_>) -> CommandPl
     })
 }
 
+// A caret inside newly inserted text has no pre-transaction coordinate.
+fn caret_inside_insert(plan: &crate::command_planner::SemanticCommandPlan) -> bool {
+    matches!(
+        (&plan.operations[..], &plan.selection_after),
+        ([crate::command_planner::SemanticOperation::InsertText { pos, text, .. }],
+            Some(crate::selection::Selection::Text { anchor, head }))
+        if anchor == head && pos < head && head - pos < text.chars().count() as u32
+    )
+}
+
 pub(super) fn input_transaction(
     context: &PlanningContext<'_>,
     selection: &crate::selection::Selection,
@@ -417,6 +427,9 @@ fn textblock_local_or_semantic_transaction(
     let Some(state) = context.localized_textblock_state else {
         return semantic_transaction(context, selection, plan);
     };
+    if caret_inside_insert(&plan) {
+        return semantic_transaction(context, selection, plan);
+    }
     if !matches!(
         context.origin,
         TransactionOrigin::LocalInput
@@ -486,13 +499,23 @@ fn sealed_batch_transaction(
     else {
         return Ok(None);
     };
+    checked_batch_transaction(context, selection, plan.history, batch, simulated).map(Some)
+}
+
+pub(super) fn checked_batch_transaction(
+    context: &PlanningContext<'_>,
+    selection: &crate::selection::Selection,
+    history: crate::command_planner::SemanticCommandHistory,
+    batch: crate::yrs_engine::StructuralEditBatch,
+    simulated: &crate::command_planner::SimulatedCommandPlan,
+) -> OperationResult<TypedTransaction> {
     let transaction = TypedTransaction {
         request_id: context.request_id,
         base_document_revision: context.revision,
         origin: context.origin,
         operations: vec![TypedOperation::EditStructure(batch)],
         selection_intent: SelectionIntent::UseOperationResult,
-        history_policy: semantic_history_policy(plan.history),
+        history_policy: semantic_history_policy(history),
     };
     let compiled = crate::yrs_engine::compiler::compile_transaction_with_view(
         crate::yrs_engine::compiler::CompilationContext {
@@ -520,7 +543,7 @@ fn sealed_batch_transaction(
             "a sealed structural edit batch did not reproduce its simulated candidate",
         ));
     }
-    Ok(Some(transaction))
+    Ok(transaction)
 }
 
 fn is_prepared_root_wrap_shape(transaction: &TypedTransaction) -> bool {
@@ -805,7 +828,7 @@ fn preferred_direct_transaction(
     ))
 }
 
-fn direct_selection_input(
+pub(super) fn direct_selection_input(
     context: &PlanningContext<'_>,
     selection: &crate::selection::Selection,
 ) -> Option<SelectionInput> {

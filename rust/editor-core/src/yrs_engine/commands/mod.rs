@@ -1,6 +1,7 @@
 //! Serialization-ready editor commands and pure typed-transaction planning.
 
 mod auto_link;
+mod batch;
 mod clipboard;
 mod format;
 mod structural_batch;
@@ -20,6 +21,7 @@ use super::{
     SelectionInput, TransactionOrigin, TypedOperation, TypedTransaction,
 };
 
+pub(super) use batch::plan_batch;
 pub(crate) use tables::TableCommandSurface;
 
 const TABLE_ACTION_ORIGIN_FIELD: &str = "origin";
@@ -160,6 +162,7 @@ impl PreparedCommandProof {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct PlanningContext<'a> {
     pub request_id: u64,
     pub revision: u64,

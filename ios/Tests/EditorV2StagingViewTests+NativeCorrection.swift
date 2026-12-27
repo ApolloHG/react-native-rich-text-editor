@@ -5,6 +5,123 @@ extension EditorV2StagingViewTests {
     private static let markdownConfig =
         #"{"initialization":{"type":"localEmpty"},"policy":{"inputRules":{"preset":"markdown"}}}"#
 
+    func testBehaviorBlockedCorrectionRestoresTextAndCaret() {
+        let config = #"{"initialization":{"type":"localEmpty"},"policy":{"behaviorRules":[{"kind":"command","command":"replaceSelectionText","action":{"type":"block"}}]}}"#
+        let initial = "teh rest"
+        let bound = makeBoundView(configJson: config, html: "<p>\(initial)</p>")
+        defer { bound.view.removeFromSuperview(); bound.window.isHidden = true }
+        let textView = bound.view.textView
+        let adapter = bound.adapter
+        XCTAssertTrue(textView.becomeFirstResponder())
+        setCollapsedCaret(in: textView, utf16Offset: initial.utf16.count)
+        textView.syncSelectionImmediately()
+        flushMain()
+
+        let calls = adapter.backendEnvelopeCallCountForTesting
+        let revision = adapter.baseDocumentRevision
+        let corrected = "the"
+        textView.textStorage.replaceCharacters(in: (initial as NSString).range(of: "teh"), with: corrected)
+        setCollapsedCaret(in: textView, utf16Offset: corrected.utf16.count)
+        XCTAssertTrue(textView.flushPendingNativeTextMutationCommitIfNeeded())
+        XCTAssertEqual(adapter.backendEnvelopeCallCountForTesting, calls + 1, "A blocked edit must not submit UIKit's caret")
+        flushMain()
+
+        XCTAssertEqual(adapter.baseDocumentRevision, revision)
+        XCTAssertEqual(v2DocumentText(adapter), initial)
+        XCTAssertEqual(textView.textStorage.string, initial)
+        XCTAssertEqual(textView.selectedRange, NSRange(location: initial.utf16.count, length: 0))
+        XCTAssertEqual(adapter.cachedAuthoritativeScalarSelection?.head, UInt32(initial.unicodeScalars.count))
+        XCTAssertFalse(adapter.hasPendingInputRule)
+    }
+
+    func testBehaviorRedirectedCorrectionAdoptsEngineCaret() {
+        let config = #"{"initialization":{"type":"localEmpty"},"policy":{"behaviorRules":[{"kind":"command","command":"insertText","action":{"type":"redirect","command":"splitBlock"}}]}}"#
+        let prefix = "Hi"
+        let suffix = "there"
+        let bound = makeBoundView(configJson: config, html: "<p>\(prefix)\(suffix)</p>")
+        defer { bound.view.removeFromSuperview(); bound.window.isHidden = true }
+        let textView = bound.view.textView
+        let adapter = bound.adapter
+        XCTAssertTrue(textView.becomeFirstResponder())
+        setCollapsedCaret(in: textView, utf16Offset: prefix.utf16.count)
+        textView.syncSelectionImmediately()
+        flushMain()
+
+        let calls = adapter.backendEnvelopeCallCountForTesting
+        let revision = adapter.baseDocumentRevision
+        let literal = "abc"
+        textView.textStorage.replaceCharacters(in: textView.selectedRange, with: literal)
+        setCollapsedCaret(in: textView, utf16Offset: (prefix + literal).utf16.count)
+        XCTAssertTrue(textView.flushPendingNativeTextMutationCommitIfNeeded())
+        XCTAssertEqual(adapter.backendEnvelopeCallCountForTesting, calls + 1)
+        flushMain()
+
+        XCTAssertEqual(adapter.baseDocumentRevision, revision + 1)
+        XCTAssertEqual(adapter.documentHtml(), "<p>\(prefix)</p><p>\(suffix)</p>")
+        let renderedPrefix = prefix + "\n"
+        XCTAssertEqual(textView.textStorage.string, renderedPrefix + suffix)
+        XCTAssertEqual(textView.selectedRange, NSRange(location: renderedPrefix.utf16.count, length: 0))
+        XCTAssertEqual(adapter.cachedAuthoritativeScalarSelection?.head, UInt32(renderedPrefix.unicodeScalars.count))
+        XCTAssertFalse(adapter.hasPendingInputRule)
+    }
+
+    func testBehaviorBlockedBackspaceRestoresKeyboardDeletion() {
+        let config = #"{"initialization":{"type":"localEmpty"},"policy":{"behaviorRules":[{"kind":"command","command":"deleteBackward","action":{"type":"block"}}]}}"#
+        let prefix = "ab"
+        let initial = prefix + "cd"
+        let bound = makeBoundView(configJson: config, html: "<p>\(initial)</p>")
+        defer { bound.view.removeFromSuperview(); bound.window.isHidden = true }
+        let textView = bound.view.textView
+        let adapter = bound.adapter
+        XCTAssertTrue(textView.becomeFirstResponder())
+        setCollapsedCaret(in: textView, utf16Offset: prefix.utf16.count)
+        textView.syncSelectionImmediately()
+        flushMain()
+
+        let revision = adapter.baseDocumentRevision
+        let caret = textView.selectedRange
+        textView.deleteBackward()
+        XCTAssertEqual(textView.textStorage.string, initial)
+        XCTAssertEqual(textView.selectedRange, caret)
+        let deletedRange = (initial as NSString).range(of: "b")
+        textView.textStorage.deleteCharacters(in: deletedRange)
+        setCollapsedCaret(in: textView, utf16Offset: deletedRange.location)
+        XCTAssertTrue(textView.flushPendingNativeTextMutationCommitIfNeeded())
+        flushMain()
+
+        XCTAssertEqual(adapter.baseDocumentRevision, revision)
+        XCTAssertEqual(v2DocumentText(adapter), initial)
+        XCTAssertEqual(textView.textStorage.string, initial)
+        XCTAssertEqual(textView.selectedRange, caret)
+        XCTAssertEqual(adapter.cachedAuthoritativeScalarSelection?.head, UInt32(prefix.unicodeScalars.count))
+    }
+
+    func testBehaviorPairKeepsOrdinaryBackspace() {
+        let config = #"{"initialization":{"type":"localEmpty"},"policy":{"behaviorRules":[{"kind":"pair","open":"(","close":")"}]}}"#
+        let prefix = "👋a"
+        let suffix = "b"
+        let bound = makeBoundView(configJson: config, html: "<p>\(prefix)\(suffix)</p>")
+        defer { bound.view.removeFromSuperview(); bound.window.isHidden = true }
+        let textView = bound.view.textView
+        let adapter = bound.adapter
+        XCTAssertTrue(textView.becomeFirstResponder())
+        setCollapsedCaret(in: textView, utf16Offset: prefix.utf16.count)
+        textView.syncSelectionImmediately()
+        flushMain()
+
+        textView.insertText("(")
+        XCTAssertEqual(textView.textStorage.string, prefix + "()" + suffix)
+        XCTAssertEqual(textView.selectedRange, NSRange(location: prefix.utf16.count + 1, length: 0))
+        XCTAssertFalse(adapter.hasPendingInputRule)
+        let calls = adapter.backendEnvelopeCallCountForTesting
+        textView.deleteBackward()
+
+        XCTAssertEqual(adapter.backendEnvelopeCallCountForTesting, calls + 1)
+        XCTAssertEqual(textView.textStorage.string, prefix + suffix)
+        XCTAssertEqual(textView.selectedRange, NSRange(location: prefix.utf16.count, length: 0))
+        XCTAssertEqual(adapter.cachedAuthoritativeScalarSelection?.head, UInt32(prefix.unicodeScalars.count))
+    }
+
     func testInputRuleNativeCorrectionUsesHeadingCaretAndBackspaceRestoresTrigger() {
         let prefix = "##"
         let suffix = "remaining text"

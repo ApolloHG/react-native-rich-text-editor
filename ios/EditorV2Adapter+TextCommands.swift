@@ -35,8 +35,8 @@ extension EditorV2Adapter {
             ) else {
                 return nil
             }
-            // UIKit measured this selection against the literal pre-conversion text.
-            guard let postSelection, !mutationOutcome.inputRuleApplied else {
+            // UIKit measured this selection against the literal edit, which the engine may replace or block.
+            guard let postSelection, !mutationOutcome.inputRuleApplied, !mutationOutcome.behaviorApplied else {
                 return renderNativeIntentOutcome(mutationOutcome)?.updateJSON
             }
             guard let mutationRender = renderNativeIntentOutcome(

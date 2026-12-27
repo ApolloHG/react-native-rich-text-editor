@@ -5,7 +5,9 @@ mod block;
 mod config;
 
 use config::Rule;
-pub(crate) use config::{InputRules, InputRulesConfig};
+pub(crate) use config::{
+    compile_pattern, InputRules, InputRulesConfig, MAX_DELIMITER_BYTES, MAX_RULES,
+};
 
 use crate::command_planner::{
     insertion_marks, MarkCommandPlan, SemanticCommandHistory, SemanticCommandPlan,
@@ -88,7 +90,7 @@ impl InputRuleUndo {
     }
 }
 
-fn edit(
+pub(crate) fn edit(
     operations: Vec<SemanticOperation>,
     caret: u32,
     stored_marks_after: Option<Vec<Mark>>,

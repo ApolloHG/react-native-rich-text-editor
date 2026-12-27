@@ -231,6 +231,7 @@ fn build_config(
         input_filter,
         auto_link,
         input_rules,
+        behavior_rules,
         allow_base64_images,
     } = policy
         .map(|policy| parse_create_json(policy.get()))
@@ -357,6 +358,7 @@ fn build_config(
             input_filter,
             auto_link,
             input_rules,
+            behavior_rules,
             allow_base64_images: allow_base64_images.unwrap_or(false),
         },
         room_bound,
