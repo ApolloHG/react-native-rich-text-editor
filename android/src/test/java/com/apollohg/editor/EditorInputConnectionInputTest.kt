@@ -509,25 +509,42 @@ internal class EditorInputConnectionInputTest : EditorInputConnectionTestFixture
             insertedText = text
         }
 
-        val inputConnection = editText.onCreateInputConnection(EditorInfo())
-        assertNotNull(inputConnection)
-
+        val inputConnection = requireNotNull(editText.onCreateInputConnection(EditorInfo()))
         editText.applyUpdateJSON(
-            renderUpdateJson("\u200B"),
+            renderUpdateJson(LayoutConstants.SYNTHETIC_PLACEHOLDER_CHARACTER),
             notifyListener = false,
             refreshInputConnectionForExternalUpdate = true
         )
         editText.setSelection(editText.text?.length ?: 0)
 
-        assertTrue(
-            editText.imeTraceSnapshotForTesting().any {
-                it.contains("restartInput:source=externalUpdate")
-            }
-        )
-
-        assertTrue(inputConnection!!.commitText("fresh", 1))
+        val trace = editText.imeTraceSnapshotForTesting()
+        assertFalse(trace.toString(), trace.any { it.startsWith("restartInput:") })
+        assertEquals("", inputConnection.getTextBeforeCursor(editText.length(), 0).toString())
+        assertTrue(inputConnection.commitText("fresh", 1))
 
         assertEquals("fresh", insertedText)
+    }
+
+    @Test
+    fun `external text replacement requests a fresh connection after the IME closes it`() {
+        val editText = EditorEditText(RuntimeEnvironment.getApplication())
+        editText.editorId = 1
+        assertTrue(editText.requestFocus())
+        val closed = requireNotNull(editText.onCreateInputConnection(EditorInfo()))
+        closed.closeConnection()
+        editText.clearImeTraceForTesting()
+
+        editText.applyUpdateJSON(
+            renderUpdateJson("remote"),
+            notifyListener = false,
+            refreshInputConnectionForExternalUpdate = true
+        )
+
+        val trace = editText.imeTraceSnapshotForTesting()
+        assertTrue(
+            trace.toString(),
+            trace.any { it.startsWith("restartInput:source=externalUpdate") }
+        )
     }
 
     @Test

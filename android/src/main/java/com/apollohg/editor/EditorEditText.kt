@@ -1122,8 +1122,15 @@ class EditorEditText @JvmOverloads constructor(
         updateJSON: String,
         notifyListener: Boolean = true,
         refreshInputConnectionForExternalUpdate: Boolean = false
-    ): Boolean =
-        applyUpdateJSONImpl(updateJSON, notifyListener, refreshInputConnectionForExternalUpdate)
+    ): Boolean {
+        // A full render resets the caret before the external selection is applied.
+        if (refreshInputConnectionForExternalUpdate) beginBatchEdit()
+        return try {
+            applyUpdateJSONImpl(updateJSON, notifyListener, refreshInputConnectionForExternalUpdate)
+        } finally {
+            if (refreshInputConnectionForExternalUpdate) endBatchEdit()
+        }
+    }
 
     /**
      * Apply a render JSON string (just render elements, no update wrapper).

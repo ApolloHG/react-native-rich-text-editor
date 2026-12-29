@@ -168,7 +168,9 @@ internal fun EditorEditText.discardTransientNativeInputForReadOnly() {
 internal fun EditorEditText.refreshInputConnectionAfterExternalTextReplacementIfNeeded(
     previousVisibleText: String
 ) {
-    if (!hasFocus() || TextUtils.equals(text ?: "", previousVisibleText)) return
+    // The surface already publishes the mapped selection. Restarting drops in-flight IME edits.
+    if (!hasFocus() || activeInputConnection?.isCurrentInputSession() == true) return
+    if (TextUtils.equals(text ?: "", previousVisibleText)) return
     clearInputStateForExternalReplacementPreservingConnection()
     restartInputForEditor("externalUpdate")
 }
