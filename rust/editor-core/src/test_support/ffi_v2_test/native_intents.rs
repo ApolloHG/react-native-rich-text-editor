@@ -15,6 +15,120 @@ fn native_frame(id: &str, owner: &str) -> (Value, String) {
     )
 }
 
+#[derive(Debug)]
+enum NativeHistoryStep {
+    Insert(u32, &'static str),
+    Delete(u32, u32),
+    Split(u32),
+    Undo,
+    Redo,
+}
+
+fn assert_native_history(initial: &str, steps: &[(NativeHistoryStep, &str)]) {
+    use NativeHistoryStep::*;
+    let id = create_handle(json!({
+        "initialization": { "type": "localHtml", "html": initial }
+    }));
+    for (request_id, (step, expected)) in (1..).zip(steps) {
+        let apply = |intent| native_intent_outcome(&id, request_id, intent);
+        let outcome = match step {
+            Insert(at, text) => apply(json!({
+                "type": INSERT_TEXT_INTENT, "anchor": at, "head": at, "text": text
+            })),
+            Delete(from, to) => apply(json!({
+                "type": DELETE_RANGE_COMMAND, "anchor": from, "head": to
+            })),
+            Split(at) => apply(json!({"type": "splitBlock", "anchor": at, "head": at})),
+            Undo => ok_json(&v2::editor_v2_undo(
+                id.clone(),
+                history_envelope(request_id),
+            )),
+            Redo => ok_json(&v2::editor_v2_redo(
+                id.clone(),
+                history_envelope(request_id),
+            )),
+        };
+        assert_eq!(
+            outcome["changed"], true,
+            "step {request_id} {step:?}: {outcome:?}"
+        );
+        let document = ok_json(&v2::editor_v2_get_document_html(id.clone()));
+        assert_eq!(document["html"], *expected, "step {request_id} {step:?}");
+    }
+    destroy_handle(&id);
+}
+
+#[test]
+fn native_undo_redo_preserves_adjacent_text_across_a_paragraph_split() {
+    use NativeHistoryStep::*;
+    const ORIGINAL: &str = "<p>a</p>";
+    const INSERTED: &str = "<p>xa</p>";
+    const DELETED: &str = "<p>x</p>";
+    const SPLIT: &str = "<p></p><p>x</p>";
+    assert_native_history(
+        ORIGINAL,
+        &[
+            (Insert(0, "x"), INSERTED),
+            (Delete(1, 2), DELETED),
+            (Split(0), SPLIT),
+            (Undo, DELETED),
+            (Undo, INSERTED),
+            (Undo, ORIGINAL),
+            (Redo, INSERTED),
+            (Redo, DELETED),
+            (Redo, SPLIT),
+        ],
+    );
+}
+
+#[test]
+fn native_undo_redo_keeps_the_order_of_text_restored_in_pieces() {
+    use NativeHistoryStep::*;
+    const ORIGINAL: &str = "<p>abcd</p>";
+    const SPLIT: &str = "<p>a</p><p>bcd</p>";
+    const INSERTED: &str = "<p>a</p><p>bcd💫üst</p>";
+    const SPLIT_INSERTION: &str = "<p>a</p><p>bcd💫ü</p><p>st</p>";
+    const DELETED: &str = "<p>a</p><p>b</p><p>st</p>";
+    assert_native_history(
+        ORIGINAL,
+        &[
+            (Split(1), SPLIT),
+            (Insert(5, "💫üst"), INSERTED),
+            (Split(7), SPLIT_INSERTION),
+            (Delete(3, 7), DELETED),
+            (Undo, SPLIT_INSERTION),
+            (Undo, INSERTED),
+            (Undo, SPLIT),
+            (Undo, ORIGINAL),
+            (Redo, SPLIT),
+            (Redo, INSERTED),
+            (Redo, SPLIT_INSERTION),
+            (Redo, DELETED),
+        ],
+    );
+}
+
+#[test]
+fn native_undo_reinserts_between_neighbours_recreated_after_undo() {
+    use NativeHistoryStep::*;
+    const ORIGINAL: &str = "<p>abc</p>";
+    const OUTER_LETTERS: &str = "<p>ac</p>";
+    const EMPTY: &str = "<p></p>";
+    assert_native_history(
+        ORIGINAL,
+        &[
+            (Delete(1, 2), OUTER_LETTERS),
+            (Split(0), "<p></p><p>ac</p>"),
+            (Undo, OUTER_LETTERS),
+            (Delete(0, 2), EMPTY),
+            (Undo, OUTER_LETTERS),
+            (Undo, ORIGINAL),
+            (Redo, OUTER_LETTERS),
+            (Redo, EMPTY),
+        ],
+    );
+}
+
 #[test]
 fn native_intent_ffi_is_strict_owner_scoped_and_idempotent() {
     let id = create_handle(json!({

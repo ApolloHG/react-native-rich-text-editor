@@ -534,61 +534,12 @@ impl ItemPtr {
                     left = parent_branch.map.get(sub).cloned();
                 }
             }
-        } else {
-            // Is an array item. Insert at the old position
+        } else if item.parent.as_branch() == Some(&parent_branch) {
             left = item.left;
             right = Some(self_ptr);
-            // find next cloned_redo items
-            while let Some(left_item) = left.clone().as_deref() {
-                let mut left_trace = left;
-                while let Some(trace) = left_trace.as_deref() {
-                    let p = trace.parent.as_branch().and_then(|p| p.item);
-                    if parent_block != p {
-                        left_trace = if let Some(redone) = trace.redone.as_ref() {
-                            let slice = txn.store.blocks.get_item_clean_start(redone);
-                            slice.map(|s| txn.store.materialize(s))
-                        } else {
-                            None
-                        };
-                    } else {
-                        break;
-                    }
-                }
-                if let Some(trace) = left_trace.as_deref() {
-                    let p = trace.parent.as_branch().and_then(|p| p.item);
-                    if parent_block == p {
-                        left = left_trace;
-                        break;
-                    }
-                }
-                left = left_item.left.clone();
-            }
-
-            while let Some(right_item) = right.clone().as_deref() {
-                let mut right_trace = right;
-                // trace redone until parent matches
-                while let Some(trace) = right_trace.as_deref() {
-                    let p = trace.parent.as_branch().and_then(|p| p.item);
-                    if parent_block != p {
-                        right_trace = if let Some(redone) = trace.redone.as_ref() {
-                            let slice = txn.store.blocks.get_item_clean_start(redone);
-                            slice.map(|s| txn.store.materialize(s))
-                        } else {
-                            None
-                        };
-                    } else {
-                        break;
-                    }
-                }
-                if let Some(trace) = right_trace.as_deref() {
-                    let p = trace.parent.as_branch().and_then(|p| p.item);
-                    if parent_block == p {
-                        right = right_trace;
-                        break;
-                    }
-                }
-                right = right_item.right.clone();
-            }
+        } else {
+            left = Self::redone_neighbor(&mut txn.store, parent_branch, item.left, true);
+            right = Self::redone_neighbor(&mut txn.store, parent_branch, item.right, false);
         }
 
         let next_clock = txn.store.get_local_state();
@@ -606,6 +557,38 @@ impl ItemPtr {
         item.redone = Some(*redone_item.id());
         redone_item.info.set_keep();
         txn.integrate_item(redone_item, 0)
+    }
+
+    fn redone_neighbor(
+        store: &mut Store,
+        parent: BranchPtr,
+        mut neighbor: Option<ItemPtr>,
+        left: bool,
+    ) -> Option<ItemPtr> {
+        while let Some(item) = neighbor {
+            neighbor = if left { item.left } else { item.right };
+            let Some(copy) = item.redone.and_then(|id| store.blocks.get_item(&id)) else {
+                continue;
+            };
+            // Same-parent copies have their own position in the source list.
+            if copy.parent.as_branch() == item.parent.as_branch() {
+                continue;
+            }
+            // The neighbour can be copied again after its parent was restored.
+            let edge = if left { item.last_id() } else { *item.id() };
+            let Some(target) = store.follow_redone(&edge) else {
+                continue;
+            };
+            if target.ptr.parent.as_branch() == Some(&parent) {
+                let slice = if left {
+                    ItemSlice::new(target.ptr, 0, target.start)
+                } else {
+                    ItemSlice::new(target.ptr, target.start, target.ptr.len() - 1)
+                };
+                return Some(store.materialize(slice));
+            }
+        }
+        None
     }
 
     pub(crate) fn keep(&self, keep: bool) {

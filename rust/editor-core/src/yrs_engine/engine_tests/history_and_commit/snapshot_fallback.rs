@@ -196,6 +196,28 @@ fn history_snapshot_context_drift_falls_back_without_changing_undo_result() {
 }
 
 #[test]
+fn local_undo_rejects_a_valid_document_that_disagrees_with_the_recorded_state() {
+    let mut engine = transaction_engine();
+    engine
+        .apply_command(108_068, TypedCommand::InsertText { text: "x".into() })
+        .unwrap()
+        .unwrap();
+    let (original, inserted) = engine.history.next_undo_snapshots_for_test().unwrap();
+    engine
+        .history
+        .edit_next_undo_snapshot_for_test(|before| *before = inserted);
+    let live = atomic_audit(&engine);
+    let error = engine.undo(108_069).expect_err("wrong undo target");
+    assert_eq!(error.code, "ENGINE_INVARIANT_FAILED");
+    assert_eq!(atomic_audit(&engine), live);
+    engine
+        .history
+        .edit_next_undo_snapshot_for_test(|before| *before = original);
+    assert!(engine.undo(108_070).unwrap().is_some());
+    assert_eq!(engine.document_html().as_deref(), Some("<p></p>"));
+}
+
+#[test]
 fn invalid_history_stored_marks_precede_snapshot_publication_and_preserve_atomicity() {
     use crate::yrs_engine::mutation::{
         set_lookup_seed_hydration_failpoint_for_test, LookupSeedHydrationFailpoint,
@@ -226,9 +248,9 @@ fn invalid_history_stored_marks_precede_snapshot_publication_and_preserve_atomic
             history_policy: HistoryPolicy::Boundary,
         })
         .unwrap();
-    engine
-        .history
-        .replace_next_undo_stored_marks_for_test(vec![Mark::new("unknown".into(), HashMap::new())]);
+    engine.history.edit_next_undo_snapshot_for_test(|before| {
+        before.stored_marks = Some(vec![Mark::new("unknown".into(), HashMap::new())]);
+    });
     let before = atomic_audit(&engine);
 
     set_lookup_seed_hydration_failpoint_for_test(Some(

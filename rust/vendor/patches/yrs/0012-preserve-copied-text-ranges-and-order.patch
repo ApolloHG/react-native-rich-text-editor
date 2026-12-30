@@ -1,0 +1,172 @@
+--- a/src/block.rs
++++ b/src/block.rs
+@@ -534,61 +534,12 @@
+                     left = parent_branch.map.get(sub).cloned();
+                 }
+             }
+-        } else {
+-            // Is an array item. Insert at the old position
++        } else if item.parent.as_branch() == Some(&parent_branch) {
+             left = item.left;
+             right = Some(self_ptr);
+-            // find next cloned_redo items
+-            while let Some(left_item) = left.clone().as_deref() {
+-                let mut left_trace = left;
+-                while let Some(trace) = left_trace.as_deref() {
+-                    let p = trace.parent.as_branch().and_then(|p| p.item);
+-                    if parent_block != p {
+-                        left_trace = if let Some(redone) = trace.redone.as_ref() {
+-                            let slice = txn.store.blocks.get_item_clean_start(redone);
+-                            slice.map(|s| txn.store.materialize(s))
+-                        } else {
+-                            None
+-                        };
+-                    } else {
+-                        break;
+-                    }
+-                }
+-                if let Some(trace) = left_trace.as_deref() {
+-                    let p = trace.parent.as_branch().and_then(|p| p.item);
+-                    if parent_block == p {
+-                        left = left_trace;
+-                        break;
+-                    }
+-                }
+-                left = left_item.left.clone();
+-            }
+-
+-            while let Some(right_item) = right.clone().as_deref() {
+-                let mut right_trace = right;
+-                // trace redone until parent matches
+-                while let Some(trace) = right_trace.as_deref() {
+-                    let p = trace.parent.as_branch().and_then(|p| p.item);
+-                    if parent_block != p {
+-                        right_trace = if let Some(redone) = trace.redone.as_ref() {
+-                            let slice = txn.store.blocks.get_item_clean_start(redone);
+-                            slice.map(|s| txn.store.materialize(s))
+-                        } else {
+-                            None
+-                        };
+-                    } else {
+-                        break;
+-                    }
+-                }
+-                if let Some(trace) = right_trace.as_deref() {
+-                    let p = trace.parent.as_branch().and_then(|p| p.item);
+-                    if parent_block == p {
+-                        right = right_trace;
+-                        break;
+-                    }
+-                }
+-                right = right_item.right.clone();
+-            }
++        } else {
++            left = Self::redone_neighbor(&mut txn.store, parent_branch, item.left, true);
++            right = Self::redone_neighbor(&mut txn.store, parent_branch, item.right, false);
+         }
+
+         let next_clock = txn.store.get_local_state();
+@@ -608,6 +559,38 @@
+         txn.integrate_item(redone_item, 0)
+     }
+
++    fn redone_neighbor(
++        store: &mut Store,
++        parent: BranchPtr,
++        mut neighbor: Option<ItemPtr>,
++        left: bool,
++    ) -> Option<ItemPtr> {
++        while let Some(item) = neighbor {
++            neighbor = if left { item.left } else { item.right };
++            let Some(copy) = item.redone.and_then(|id| store.blocks.get_item(&id)) else {
++                continue;
++            };
++            // Same-parent copies have their own position in the source list.
++            if copy.parent.as_branch() == item.parent.as_branch() {
++                continue;
++            }
++            // The neighbour can be copied again after its parent was restored.
++            let edge = if left { item.last_id() } else { *item.id() };
++            let Some(target) = store.follow_redone(&edge) else {
++                continue;
++            };
++            if target.ptr.parent.as_branch() == Some(&parent) {
++                let slice = if left {
++                    ItemSlice::new(target.ptr, 0, target.start)
++                } else {
++                    ItemSlice::new(target.ptr, target.start, target.ptr.len() - 1)
++                };
++                return Some(store.materialize(slice));
++            }
++        }
++        None
++    }
++
+     pub(crate) fn keep(&self, keep: bool) {
+         let mut curr = Some(*self);
+         while let Some(item) = curr.as_deref_mut() {
+--- a/src/store.rs
++++ b/src/store.rs
+@@ -458,20 +458,15 @@
+     }
+
+     pub(crate) fn follow_redone(&self, id: &ID) -> Option<ItemSlice> {
+-        let mut next_id = Some(*id);
+-        let mut slice = None;
+-        while let Some(next) = next_id.as_mut() {
+-            slice = self.blocks.get_item_clean_start(next);
+-            if let Some(slice) = &slice {
+-                next_id = slice
+-                    .ptr
+-                    .redone
+-                    .map(|redone| ID::new(redone.client, redone.clock + slice.start));
+-            } else {
+-                break;
+-            }
++        let mut slice = self.blocks.get_item_clean_start(id)?;
++        while let Some(redone) = slice.ptr.redone {
++            let next = ID::new(redone.client, redone.clock + slice.start);
++            let mut copy = self.blocks.get_item_clean_start(&next)?;
++            // A copy can split or merge independently at every hop.
++            copy.trim_end(copy.len().saturating_sub(slice.len()));
++            slice = copy;
+         }
+-        slice
++        Some(slice)
+     }
+ }
+
+--- a/src/undo.rs
++++ b/src/undo.rs
+@@ -749,19 +749,18 @@
+         let deleted: Vec<_> = insertions.blocks().collect(txn);
+         for slice in deleted {
+             if let BlockSlice::Item(slice) = slice {
+-                let mut item = txn.store.materialize(slice);
+-                let source = *item.id();
+-                let source_len = item.len();
+-                if item.redone.is_some() {
+-                    let slice = match txn.store_mut().follow_redone(item.id()) {
+-                        Some(slice) => slice,
+-                        None => return None,
+-                    };
+-                    item = txn.store.materialize(slice);
+-                }
+-
+-                if !item.is_deleted() && scope.iter().any(|b| b.is_parent_of(Some(item))) {
+-                    to_delete.push((source, source_len, item));
++                let mut source = slice.id();
++                let mut remaining = slice.len();
++                while remaining > 0 {
++                    let mut target = txn.store.follow_redone(&source)?;
++                    target.trim_end(target.len().saturating_sub(remaining));
++                    let len = target.len();
++                    let item = txn.store.materialize(target);
++                    if !item.is_deleted() && scope.iter().any(|b| b.is_parent_of(Some(item))) {
++                        to_delete.push((source, len, item));
++                    }
++                    source.clock += len;
++                    remaining -= len;
+                 }
+             }
+         }

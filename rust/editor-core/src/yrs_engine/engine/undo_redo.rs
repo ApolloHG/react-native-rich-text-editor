@@ -686,13 +686,13 @@ impl YrsDocumentEngine {
                 u64::try_from(canonical_artifact.serialized_len()).unwrap_or(u64::MAX),
             ));
         }
-        let canonical_fingerprint = canonical_artifact.sha256();
         // Yrs recreates inserted structs with new IDs during redo, so the
         // original relative cursor can remain valid yet resolve beside the
         // redone content. Preserve the document-relative snapshot as the CRDT
         // metadata and reseal it from the exact resolved fallback on restore.
-        let restored_relative = if canonical_fingerprint
-            == restored.canonical_fingerprint.fingerprint()
+        let restored_relative = if restored
+            .canonical_fingerprint
+            .matches_artifact(&canonical_artifact)
             || restored
                 .canonical_fingerprint
                 .matches_projection(&canonical_artifact)
@@ -711,6 +711,13 @@ impl YrsDocumentEngine {
                     "history selection affinity is not exactly representable in the candidate",
                 )
             })?
+        } else if !self.history.has_excluded_updates() {
+            // Only remote or untracked edits can legitimately survive a pop.
+            return Err(yrs_engine::OperationError::engine_invariant_failed(
+                request_id,
+                None,
+                "history result disagrees with the recorded document",
+            ));
         } else if relative_selection_resolves(
             &txn,
             &fragment,

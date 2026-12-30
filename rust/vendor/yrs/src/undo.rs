@@ -749,19 +749,18 @@ where
         let deleted: Vec<_> = insertions.blocks().collect(txn);
         for slice in deleted {
             if let BlockSlice::Item(slice) = slice {
-                let mut item = txn.store.materialize(slice);
-                let source = *item.id();
-                let source_len = item.len();
-                if item.redone.is_some() {
-                    let slice = match txn.store_mut().follow_redone(item.id()) {
-                        Some(slice) => slice,
-                        None => return None,
-                    };
-                    item = txn.store.materialize(slice);
-                }
-
-                if !item.is_deleted() && scope.iter().any(|b| b.is_parent_of(Some(item))) {
-                    to_delete.push((source, source_len, item));
+                let mut source = slice.id();
+                let mut remaining = slice.len();
+                while remaining > 0 {
+                    let mut target = txn.store.follow_redone(&source)?;
+                    target.trim_end(target.len().saturating_sub(remaining));
+                    let len = target.len();
+                    let item = txn.store.materialize(target);
+                    if !item.is_deleted() && scope.iter().any(|b| b.is_parent_of(Some(item))) {
+                        to_delete.push((source, len, item));
+                    }
+                    source.clock += len;
+                    remaining -= len;
                 }
             }
         }

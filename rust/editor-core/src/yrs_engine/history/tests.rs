@@ -264,10 +264,10 @@ fn id_set_accounting_counts_clock_ranges_not_clients() {
 }
 
 fn insert_peer_text(doc: &Doc, text: &str) {
-    insert_text_from_peer(doc, &Doc::new(), text);
+    insert_text_from_peer(doc, &Doc::new(), 0, text);
 }
 
-fn insert_text_from_peer(doc: &Doc, peer: &Doc, text: &str) {
+fn insert_text_from_peer(doc: &Doc, peer: &Doc, offset: u32, text: &str) {
     let peer_fragment = peer.get_or_insert_xml_fragment("history-test");
     let shared = doc
         .transact()
@@ -279,7 +279,7 @@ fn insert_text_from_peer(doc: &Doc, peer: &Doc, text: &str) {
         Some(XmlOut::Text(target)) => target,
         _ => panic!("peer sees the shared text container"),
     };
-    target.insert(&mut peer.transact_mut(), 0, text);
+    target.insert(&mut peer.transact_mut(), offset, text);
     let peer_update = peer
         .transact()
         .encode_state_as_update_v1(&doc.transact().state_vector());
@@ -314,7 +314,7 @@ fn repeated_history_preserves_foreign_text_written_before_container_removal() {
                 XmlTextPrelim::new(local),
             );
             if peer {
-                insert_text_from_peer(&doc, &Doc::with_client_id(peer_client), "foreign");
+                insert_text_from_peer(&doc, &Doc::with_client_id(peer_client), 0, "foreign");
             } else {
                 text.insert(&mut doc.transact_mut_with(EXCLUDED_ORIGIN), 0, "foreign");
             }
@@ -393,6 +393,15 @@ fn undo_creation_preserves_an_independently_inserted_empty_child_after_recreatio
 
 #[test]
 fn undo_keeps_a_container_an_earlier_undo_recreated() {
+    assert_undo_preserves_peer_in_restored_text(0, "peerlocal");
+}
+
+#[test]
+fn undo_removes_both_pieces_of_restored_text_split_by_a_peer() {
+    assert_undo_preserves_peer_in_restored_text(2, "lopeercal");
+}
+
+fn assert_undo_preserves_peer_in_restored_text(offset: u32, combined: &str) {
     let now = Arc::new(AtomicU64::new(10_000));
     let source = Arc::clone(&now);
     let doc = Doc::new();
@@ -419,15 +428,17 @@ fn undo_keeps_a_container_an_earlier_undo_recreated() {
     assert!(history.undo(1, &doc, &fragment).unwrap().changed);
     assert_eq!(fragment.get_string(&doc.transact()), "local");
 
-    insert_peer_text(&doc, "peer");
-    assert_eq!(fragment.get_string(&doc.transact()), "peerlocal");
+    insert_text_from_peer(&doc, &Doc::new(), offset, "peer");
+    assert_eq!(fragment.get_string(&doc.transact()), combined);
 
-    assert!(history.undo(1, &doc, &fragment).unwrap().changed);
+    assert!(history.undo(2, &doc, &fragment).unwrap().changed);
     assert_eq!(
         fragment.get_string(&doc.transact()),
         "peer",
-        "undo must not delete a container an earlier undo recreated while a peer wrote into it",
+        "undo must remove only the local copy at peer offset {offset}",
     );
+    assert!(history.redo(3, &doc, &fragment).unwrap().changed);
+    assert_eq!(fragment.get_string(&doc.transact()), combined);
 }
 
 #[test]

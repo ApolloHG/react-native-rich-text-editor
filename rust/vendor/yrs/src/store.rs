@@ -458,20 +458,15 @@ impl Store {
     }
 
     pub(crate) fn follow_redone(&self, id: &ID) -> Option<ItemSlice> {
-        let mut next_id = Some(*id);
-        let mut slice = None;
-        while let Some(next) = next_id.as_mut() {
-            slice = self.blocks.get_item_clean_start(next);
-            if let Some(slice) = &slice {
-                next_id = slice
-                    .ptr
-                    .redone
-                    .map(|redone| ID::new(redone.client, redone.clock + slice.start));
-            } else {
-                break;
-            }
+        let mut slice = self.blocks.get_item_clean_start(id)?;
+        while let Some(redone) = slice.ptr.redone {
+            let next = ID::new(redone.client, redone.clock + slice.start);
+            let mut copy = self.blocks.get_item_clean_start(&next)?;
+            // A copy can split or merge independently at every hop.
+            copy.trim_end(copy.len().saturating_sub(slice.len()));
+            slice = copy;
         }
-        slice
+        Some(slice)
     }
 }
 

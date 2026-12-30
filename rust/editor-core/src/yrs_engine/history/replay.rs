@@ -251,12 +251,15 @@ impl YrsHistory {
     }
 
     #[cfg(test)]
-    pub(crate) fn replace_next_undo_stored_marks_for_test(&mut self, marks: Vec<Mark>) {
+    pub(crate) fn edit_next_undo_snapshot_for_test(
+        &mut self,
+        edit: impl FnOnce(&mut HistorySnapshot),
+    ) {
         let metadata = self
             .manager
             .undo_stack()
             .last()
-            .expect("history stored-mark tamper requires one undo item")
+            .expect("history metadata tamper requires one undo item")
             .meta();
         let mut slots = metadata.slots();
         let mut before = slots
@@ -264,8 +267,8 @@ impl YrsHistory {
             .as_ref()
             .and_then(HistorySnapshotSlot::get)
             .cloned()
-            .expect("history stored-mark tamper requires a sealed before snapshot");
-        before.stored_marks = Some(marks);
+            .expect("history metadata tamper requires a sealed before snapshot");
+        edit(&mut before);
         slots.before = Some(HistorySnapshotSlot::initialized(before));
         metadata.replace_slots(slots);
     }
@@ -281,6 +284,12 @@ impl YrsHistory {
                 Some(ReplayEvent::Excluded { .. })
             ),
         )
+    }
+
+    pub(crate) fn has_excluded_updates(&self) -> bool {
+        self.replay_events
+            .iter()
+            .any(|event| matches!(event, ReplayEvent::Excluded { .. }))
     }
 
     fn acting_stack(&self, action: HistoryAction) -> &[StackItem<HistoryMetadata>] {
