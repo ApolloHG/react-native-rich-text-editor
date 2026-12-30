@@ -1,5 +1,48 @@
 # Changelog
 
+## [2.6.0] - 2026-12-30
+
+### Added
+
+- Import Markdown with `initialContent: { markdown }` in `useRichTextEditor` or `localMarkdown` when creating a document handle. CommonMark is the default. Set `flavor: 'gfm'` for GitHub Flavored Markdown, including strikethrough, tables and task lists when the schema supports them.
+- Use `setContentMarkdown()` to replace the document in one undo step or `insertContentMarkdown()` on the editor ref to insert at the caret or replace the selection.
+- Set `policy.autoLink` to `true` to turn `http://` and `https://` URLs into links as you type or paste. A space or Return finishes a typed link. Pasted URLs link immediately. The editor skips code and existing links.
+- Use `policy.behaviorRules` to pair delimiters, replace text on paste or turn pasted URLs into block atoms. These native rules can also prevent selection of specific nodes and block or redirect commands by block type.
+- Run commands together with `transaction(commands, options)` on the editor ref or `handle.bridge.applyTransaction()` without a mounted editor. The batch succeeds or fails as a whole and creates one undo step by default. Use `baseDocumentRevision` to reject stale edits.
+- Use `defineExtension()` to bundle schema changes, atoms, themes, rules, addons and toolbar items. Pass `extensions` to `useRichTextEditor`, `createNativeEditorDocumentHandle` or `RichTextViewer`. Configurable extensions accept overrides through `.configure()`.
+- Access an extension's typed commands and storage with `extension()` on the editor ref. Each editor has its own state. Document hooks run once per handle, even when several editors share it or no editor is mounted.
+- Extensions can use `tasks.run()` to debounce requests, cancel superseded work and ignore stale results. Use `resolveAtomOnInsert()` from `/extensions` to fetch attributes for newly inserted local atoms with stable IDs.
+- Use `resolveExtensionManifest()` or `loadExtensionManifest()` from `/extensions` to select and configure extensions from a local catalogue using a local or remote JSON manifest.
+- Style individual marks in the editor and viewer with `theme.marks`.
+- `onDocumentChange` now includes `editorId`. Pass the event back as `valueSource` with `value` or `valueJSON` to keep delayed updates from overwriting newer edits or a different document. Use `valueSource="authoritative"` to restore a previous value intentionally.
+- Import from `/editor`, `/viewer`, `/document`, `/schemas` or `/extensions` to leave unused features out of your JavaScript bundle. Existing imports from the package root still work.
+- Set `NATIVE_EDITOR_TOOLBAR_ICONS=default` to bundle only the built-in toolbar icons on iOS and Android. For extra icons, pass their names to `scripts/subset-toolbar-icons.mjs` and select `custom`. Builds include the full icon set by default.
+
+### Changed
+
+- With `editable={false}`, content setters, `clearContent()`, `undo()` and `redo()` on the editor ref now throw `MUTATION_REJECTED`. You can still update content through `value` or `valueJSON`.
+- Yjs collaboration now checks that the handle belongs to a room with the same `documentId` as the collaboration options.
+- Document replacement requests now accept exactly one of `setHtml`, `setJson` or `setMarkdown`. Only `setMarkdown` accepts `flavor`.
+- Android viewers share compiled documents and reuse layout work while scrolling. Native release builds skip diagnostic work when drawing.
+- Typing and pasting reuse compiled input filters. Rich paste skips clipboard formats it doesn't need.
+- Android ships smaller native libraries and uses architecture-specific XZ compression. Gradle unpacks only the requested architectures.
+- The optional code-highlighting package now ships compressed libraries that Gradle, CocoaPods and Expo Swift Package Manager unpack automatically. Building the package from source now requires Rust's `llvm-tools-preview` component.
+- CI now runs ESLint, checks Metro imports and enforces size limits for Hermes bundles, npm packages and native archives.
+- The [documentation](https://ahg.dev/docs/react-native-rich-text-editor/) moved from the GitHub wiki to ahg.dev. The example app now demonstrates status and counter extensions and includes updated build instructions.
+
+### Fixed
+
+- On Android, remote edits no longer interrupt the keyboard connection and cause Gboard to drop keystrokes during collaboration (#75).
+- If an input rule can't restore the original text because of a restriction such as `maxLength`, pressing Backspace again now deletes normally.
+- Switching documents or unmounting an editor invalidates old refs, callbacks and pending image requests.
+- Yjs collaboration no longer applies the initial connection and awareness settings twice. It also removes listeners if setup fails or the handle is destroyed.
+- Controlled JSON resets now cancel active composition before applying the latest replacement. Passing the editor's own content back to it preserves composition, and JSON reset mode no longer clears undo history for controlled HTML.
+- Undo and redo now call `onLocalCommit` only when there is a history step to apply.
+- React Native now clears keyboard focus when the editor loses focus without another input taking its place.
+- Android viewers now show replacement content without waiting for another layout pass and load images as a parent scroll view brings them into view.
+- Android now reads remote selection colours in CSS `#RGBA` and `#RRGGBBAA` order. On iOS, an invalid colour now falls back to blue so the selection stays visible.
+- Restored the Tiptap schema in the standalone Rust benchmark so it builds again.
+
 ## [2.5.0] - 2026-12-26
 
 ### Added
