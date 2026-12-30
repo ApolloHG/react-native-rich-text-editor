@@ -156,7 +156,10 @@ internal class NativeEditorExpoViewControlledUpdateRemoteRefreshTest :
             val input = requireNotNull(editText.onCreateInputConnection(EditorInfo()))
             assertTrue(input.commitText("a", 1))
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
-            input.getExtractedText(ExtractedTextRequest(), InputConnection.GET_EXTRACTED_TEXT_MONITOR)
+            input.getExtractedText(
+                ExtractedTextRequest(),
+                InputConnection.GET_EXTRACTED_TEXT_MONITOR
+            )
             val recorder = editText.imeRecorder()
             recorder.extracted.clear()
 
