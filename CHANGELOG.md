@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.6.1] - 2026-12-31
+
+### Fixed
+
+- Undo and redo no longer delete adjacent text or restore characters in the wrong order after a paragraph split (#76).
+
 ## [2.6.0] - 2026-12-30
 
 ### Added
@@ -970,6 +976,7 @@ This is a hard cutover to shared native document, collaboration, and viewer boun
 - Controlled and uncontrolled content modes (HTML and JSON).
 - Undo/redo history.
 
+[2.6.1]: https://github.com/apollohg/react-native-rich-text-editor/compare/2.6.0...2.6.1
 [2.6.0]: https://github.com/apollohg/react-native-rich-text-editor/compare/2.5.0...2.6.0
 [2.5.0]: https://github.com/apollohg/react-native-rich-text-editor/compare/2.4.1...2.5.0
 [2.4.1]: https://github.com/apollohg/react-native-rich-text-editor/compare/2.4.0...2.4.1
