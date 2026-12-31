@@ -425,7 +425,8 @@ jobs:
     runs-on: macos-runner
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-    timeout-minutes: 18
+    # Cold builds generate bindings and compile three iOS targets before caching.
+    timeout-minutes: 24
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -461,7 +462,6 @@ jobs:
         run: bash scripts/tests/validate-native-stripping.sh ios
 
       - name: Prepare iOS native outputs
-        timeout-minutes: 15
         uses: ./.github/actions/ios-native
         with:
           xcode: ${{ steps.ios-toolchain.outputs.xcode }}

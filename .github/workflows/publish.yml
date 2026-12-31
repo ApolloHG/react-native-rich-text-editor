@@ -124,7 +124,6 @@ jobs:
 
             - name: Prepare iOS native outputs
               if: steps.native-build-cache.outputs.cache-hit != 'true'
-              timeout-minutes: 15
               uses: ./.github/actions/ios-native
               with:
                   xcode: ${{ steps.native-toolchain.outputs.xcode }}
