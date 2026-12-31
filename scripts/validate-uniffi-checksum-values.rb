@@ -19,6 +19,13 @@ MAX_ARCHIVE_SYMBOL_WORK = 2_000_000
 MAX_STRING_TABLE_BYTES = 64 * 1024 * 1024
 MAX_SYMBOL_NAME_BYTES = 4096
 
+# Frame setup and immediate move into AX (x86) or EAX (x86_64).
+X86_FRAMED_CHECKSUM_PREFIX = {
+  "x86" => "\x55\x89\xe5\x66\xb8".b,
+  "x86_64" => "\x55\x48\x89\xe5\xb8".b
+}.freeze
+X86_POP_FRAME_AND_RETURN = "\x5d\xc3".b.freeze
+
 def fail_closed(message)
   raise ChecksumValidationError, message
 end
@@ -103,10 +110,14 @@ def decode_checksum_body(data, offset, architecture, label, name, expected)
     if data.getbyte(offset) == 0x66 && data.getbyte(offset + 1) == 0xb8 && data.getbyte(offset + 4) == 0xc3
       actual = u16le(data, offset + 2, "#{label} #{name}")
     else
-      require_range(data, offset, 11, "#{label} #{name}")
-      frame_pointer_return = [0x55, 0x48, 0x89, 0xe5, 0xb8]
-      fail_closed("#{label} checksum function #{name} has a noncanonical body") unless data.byteslice(offset, 5).bytes == frame_pointer_return && data.getbyte(offset + 9) == 0x5d && data.getbyte(offset + 10) == 0xc3
-      actual = u32le(data, offset + 5, "#{label} #{name}")
+      prefix = X86_FRAMED_CHECKSUM_PREFIX.fetch(architecture)
+      width = architecture == "x86" ? 2 : 4
+      length = prefix.bytesize + width + X86_POP_FRAME_AND_RETURN.bytesize
+      require_range(data, offset, length, "#{label} #{name}")
+      body = data.byteslice(offset, length)
+      fail_closed("#{label} checksum function #{name} has a noncanonical body") unless body.start_with?(prefix) && body.end_with?(X86_POP_FRAME_AND_RETURN)
+      immediate = offset + prefix.bytesize
+      actual = width == 2 ? u16le(data, immediate, "#{label} #{name}") : u32le(data, immediate, "#{label} #{name}")
       fail_closed("#{label} checksum function #{name} returns a non-uint16 constant") unless actual <= 0xffff
     end
   else

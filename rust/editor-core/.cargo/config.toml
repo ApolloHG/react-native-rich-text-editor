@@ -11,3 +11,7 @@
 #
 # [target.x86_64-linux-android]
 # linker = "<NDK_PATH>/toolchains/llvm/prebuilt/darwin-x86_64/bin/x86_64-linux-android24-clang"
+
+# A stable frame base shrinks x86 stack accesses and unwind tables.
+[target.i686-linux-android]
+rustflags = ["-Cforce-frame-pointers=yes"]

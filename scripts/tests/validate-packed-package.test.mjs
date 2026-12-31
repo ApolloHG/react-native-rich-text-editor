@@ -406,12 +406,14 @@ function runNativeParserBoundsFixtures() {
 
 function runWrongNativeChecksumFixture() {
   const wrongNativeChecksum = makeFixture("wrong-native-checksum");
-  const wrongLibrary = join(wrongNativeChecksum, "rust/android/x86_64/libeditor_core.so");
-  replaceBytes(
-    wrongLibrary,
-    Buffer.from([0x66, 0xb8, 0x94, 0x38, 0xc3]),
-    Buffer.from([0x66, 0xb8, 0x01, 0x00, 0xc3]),
-  );
+  const library = (abi) => join(wrongNativeChecksum, "rust/android", abi, "libeditor_core.so");
+  const moveApplyCommandChecksum = [0x66, 0xb8, 0x94, 0x38];
+  const moveWrongChecksum = [0x66, 0xb8, 0x01, 0x00];
+  const frameSetup = [0x55, 0x89, 0xe5];
+  const popFrame = 0x5d;
+  const ret = 0xc3;
+  const wrongLibrary = library("x86_64");
+  replaceBytes(wrongLibrary, Buffer.from([...moveApplyCommandChecksum, ret]), Buffer.from([...moveWrongChecksum, ret]));
   expectFailure(
     "compressed Android library out of sync with its source library",
     run("--validate-copies", wrongNativeChecksum, wrongNativeChecksum),
@@ -423,6 +425,25 @@ function runWrongNativeChecksumFixture() {
     "wrong native checksum value",
     run("--validate-android-library", wrongLibrary, "x86_64"),
     /Android x86_64 library checksum mismatch for editor_v2_apply_command: expected 14484, found 1/,
+  );
+
+  const framedLibrary = library("x86");
+  const validateFrame = () => run("--validate-android-library", framedLibrary, "x86");
+  const framedChecksum = Buffer.from([...frameSetup, ...moveApplyCommandChecksum, popFrame, ret]);
+  const wrongFramedChecksum = Buffer.from([...frameSetup, ...moveWrongChecksum, popFrame, ret]);
+  expectPass("x86 checksum with a frame pointer", validateFrame());
+  replaceBytes(framedLibrary, framedChecksum, wrongFramedChecksum);
+  expectFailure(
+    "wrong x86 checksum with a frame pointer",
+    validateFrame(),
+    /Android x86 library checksum mismatch for editor_v2_apply_command: expected 14484, found 1/,
+  );
+  const nop = 0x90;
+  replaceBytes(framedLibrary, wrongFramedChecksum, Buffer.from([...frameSetup, ...moveApplyCommandChecksum, nop, ret]));
+  expectFailure(
+    "x86 checksum without a matching frame pop",
+    validateFrame(),
+    /Android x86 library checksum function editor_v2_apply_command has a noncanonical body/,
   );
 }
 
